@@ -55,7 +55,6 @@ class Rental:
         )
 
         self._created_at = now
-
         self._expires_at = now + timedelta(
             minutes=RentalPolicy.PAYMENT_HOLD_MINUTES
         )
@@ -64,6 +63,7 @@ class Rental:
 
         self._picked_up_at = None
         self._return_requested_at = None
+        self._delivery_failed_at = None
         self._returned_at = None
         self._cancelled_at = None
 
@@ -175,6 +175,10 @@ class Rental:
     @property
     def return_requested_at(self) -> datetime | None:
         return self._return_requested_at
+
+    @property
+    def delivery_failed_at(self) -> datetime | None:
+        return self._delivery_failed_at
 
     @property
     def returned_at(self) -> datetime | None:
@@ -290,3 +294,23 @@ class Rental:
 
         self._returned_at = now
         self._status = RentalStatus.COMPLETED
+
+    def mark_delivery_failed(
+        self,
+        now: datetime | None = None,
+    ) -> None:
+
+        if self._status != RentalStatus.CONFIRMED:
+            raise ValueError(
+                "Only confirmed rentals can have delivery failure."
+            )
+
+        now = self._validate_now(now)
+
+        if now < self._created_at:
+            raise ValueError(
+                "Delivery failure time cannot be before rental creation."
+            )
+
+        self._delivery_failed_at = now
+        self._status = RentalStatus.DELIVERY_FAILED

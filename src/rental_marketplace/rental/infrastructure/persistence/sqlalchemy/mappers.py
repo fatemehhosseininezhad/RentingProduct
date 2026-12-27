@@ -41,6 +41,7 @@ class RentalMapper:
             expires_at=rental.expires_at,
             picked_up_at=rental.picked_up_at,
             return_requested_at=rental.return_requested_at,
+            delivery_failed_at=rental.delivery_failed_at,
             returned_at=rental.returned_at,
             cancelled_at=rental.cancelled_at,
         )
@@ -90,6 +91,7 @@ class RentalMapper:
         rental._expires_at = model.expires_at
         rental._picked_up_at = model.picked_up_at
         rental._return_requested_at = model.return_requested_at
+        rental._delivery_failed_at = model.delivery_failed_at
         rental._returned_at = model.returned_at
         rental._cancelled_at = model.cancelled_at
 

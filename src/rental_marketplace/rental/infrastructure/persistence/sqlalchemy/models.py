@@ -140,6 +140,11 @@ class RentalModel(Base):
         nullable=True,
     )
 
+    delivery_failed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
     returned_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
