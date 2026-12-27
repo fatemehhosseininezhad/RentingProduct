@@ -69,3 +69,35 @@ class SQLAlchemyRentalRepository(RentalRepository):
         result = self.session.execute(statement).first()
 
         return result is not None
+
+    def get_by_id(self, rental_id: UUID) -> Rental | None:
+        model = self.session.get(RentalModel, rental_id)
+
+        if model is None:
+            return None
+
+        return RentalMapper.to_domain(model)
+
+    def update(self, rental: Rental) -> None:
+        try:
+            model = self.session.get(RentalModel, rental.id)
+
+            if model is None:
+                raise LookupError(
+                    f"Rental with id {rental.id} does not exist."
+                )
+
+            updated_model = RentalMapper.to_model(rental)
+
+            model.status = updated_model.status
+            model.picked_up_at = updated_model.picked_up_at
+            model.return_requested_at = updated_model.return_requested_at
+            model.delivery_failed_at = updated_model.delivery_failed_at
+            model.returned_at = updated_model.returned_at
+            model.cancelled_at = updated_model.cancelled_at
+
+            self.session.commit()
+
+        except Exception:
+            self.session.rollback()
+            raise

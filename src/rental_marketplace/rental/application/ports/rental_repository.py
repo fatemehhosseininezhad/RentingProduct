@@ -22,3 +22,9 @@ class RentalRepository(Protocol):
     ) -> None:
         ...
 
+    def get_by_id(self, rental_id: UUID) -> Rental | None:
+        ...
+
+    def update(self, rental: Rental) -> None:
+        ...
+

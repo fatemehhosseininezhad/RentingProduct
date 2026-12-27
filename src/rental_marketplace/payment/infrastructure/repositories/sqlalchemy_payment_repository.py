@@ -61,3 +61,33 @@ class SQLAlchemyPaymentRepository(PaymentRepository):
             return None
 
         return PaymentMapper.to_domain(model)
+
+    def update(self, payment: Payment) -> None:
+        statement = select(PaymentModel).where(
+            PaymentModel.id == payment.id
+        )
+
+        model = self.session.execute(
+            statement
+        ).scalar_one_or_none()
+
+        if model is None:
+            raise ValueError("Payment does not exist.")
+
+        updated_model = PaymentMapper.to_model(payment)
+
+        try:
+            model.rental_id = updated_model.rental_id
+            model.payer_id = updated_model.payer_id
+            model.amount = updated_model.amount
+            model.currency = updated_model.currency
+            model.status = updated_model.status
+            model.transaction_id = updated_model.transaction_id
+            model.created_at = updated_model.created_at
+            model.paid_at = updated_model.paid_at
+
+            self.session.commit()
+
+        except Exception:
+            self.session.rollback()
+            raise

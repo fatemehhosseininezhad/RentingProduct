@@ -90,3 +90,36 @@ def test_get_by_rental_id_returns_none_when_payment_does_not_exist(repository):
     result = repository.get_by_rental_id(uuid4())
 
     assert result is None
+
+
+
+def test_update_payment_status(repository):
+    payment = Payment(
+        rental_id=uuid4(),
+        payer_id=uuid4(),
+        amount=Money(amount=100_000, currency="IRT"),
+    )
+
+    repository.add(payment)
+
+    payment.mark_as_paid("transaction-123")
+
+    repository.update(payment)
+
+    result = repository.get_by_id(payment.id)
+
+    assert result is not None
+    assert result.status == payment.status
+    assert result.transaction_id == "transaction-123"
+    assert result.paid_at is not None
+
+
+def test_update_raises_error_when_payment_does_not_exist(repository):
+    payment = Payment(
+        rental_id=uuid4(),
+        payer_id=uuid4(),
+        amount=Money(amount=100_000, currency="IRT"),
+    )
+
+    with pytest.raises(ValueError, match="Payment does not exist"):
+        repository.update(payment)
