@@ -4,6 +4,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from rental_marketplace.identity.application.exceptions import (
+    NationalCodeAlreadyRegistered,
+    PhoneNumberAlreadyRegistered,
+)
 from rental_marketplace.identity.application.ports.user_repository import UserRepository
 from rental_marketplace.identity.domain.aggregates.user import User
 from rental_marketplace.identity.infrastructure.persistence.sqlalchemy.mappers import UserMapper
@@ -23,9 +27,9 @@ class SQLAlchemyUserRepository(UserRepository):
         except IntegrityError as error:
             self.session.rollback()
             if self.exists_by_phone_number(user.phone_number):
-                raise ValueError("Phone number is already registered.") from error
+                raise PhoneNumberAlreadyRegistered("Phone number is already registered.") from error
             if self.exists_by_national_code(user.national_code):
-                raise ValueError("National code is already registered.") from error
+                raise NationalCodeAlreadyRegistered("National code is already registered.") from error
             raise
         except Exception:
             self.session.rollback()

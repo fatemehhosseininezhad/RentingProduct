@@ -1,0 +1,27 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from rental_marketplace.presentation.api.routers.users import router as users_router
+from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.database import (
+    initialize_database,
+)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    initialize_database()
+    yield
+
+
+app = FastAPI(title="RentingProduct API", version="1.0.0", lifespan=lifespan)
+app.include_router(users_router)
+
+
+@app.exception_handler(Exception)
+async def internal_error_handler(request: Request, error: Exception) -> JSONResponse:
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error."},
+    )

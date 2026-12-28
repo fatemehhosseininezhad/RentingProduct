@@ -1,4 +1,8 @@
 from rental_marketplace.identity.application.ports.user_repository import UserRepository
+from rental_marketplace.identity.application.exceptions import (
+    NationalCodeAlreadyRegistered,
+    PhoneNumberAlreadyRegistered,
+)
 from rental_marketplace.identity.domain.aggregates.user import User
 from rental_marketplace.shared.domain.value_objects.national_code import NationalCode
 from rental_marketplace.shared.domain.value_objects.address import Address
@@ -23,10 +27,10 @@ class RegisterUser:
     ) -> User:
 
         if self.user_repository.exists_by_phone_number(phone_number):
-            raise ValueError("Phone number is already registered.")
+            raise PhoneNumberAlreadyRegistered("Phone number is already registered.")
 
         if self.user_repository.exists_by_national_code(national_code):
-            raise ValueError("National code is already registered.")
+            raise NationalCodeAlreadyRegistered("National code is already registered.")
 
         user = User(
             first_name=first_name,

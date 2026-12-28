@@ -14,3 +14,12 @@ until a migration tool is adopted.
 Application use cases and SQLAlchemy adapters are composed by
 `rental_marketplace.composition_root.build_application`. For a managed session
 and transaction, use `application_scope()`.
+
+## API
+
+Install dependencies with `pip install -r requirements.txt` and run the API with
+`uvicorn rental_marketplace.presentation.api.main:app --app-dir src`. Startup
+initializes missing tables using `DATABASE_URL`.
+
+Run the test suite with `pip install -r requirements-dev.txt` followed by
+`python -m pytest -q`.
