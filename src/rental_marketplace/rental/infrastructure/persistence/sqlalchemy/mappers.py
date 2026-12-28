@@ -5,6 +5,16 @@ from rental_marketplace.shared.domain.value_objects.address import Address
 from rental_marketplace.shared.domain.value_objects.money import Money
 from rental_marketplace.shared.domain.value_objects.rental_period import RentalPeriod
 
+from rental_marketplace.rental.domain.entities.reservation_lock import (
+    ReservationLock,
+)
+from rental_marketplace.rental.infrastructure.persistence.sqlalchemy.models import (
+    ReservationLockModel,
+)
+from rental_marketplace.shared.domain.value_objects.rental_period import (
+    RentalPeriod,
+)
+
 
 class RentalMapper:
 
@@ -96,3 +106,36 @@ class RentalMapper:
         rental._cancelled_at = model.cancelled_at
 
         return rental
+
+
+class ReservationLockMapper:
+
+    @staticmethod
+    def to_model(lock: ReservationLock) -> ReservationLockModel:
+        return ReservationLockModel(
+            id=lock.id,
+            advertisement_id=lock.advertisement_id,
+            renter_id=lock.renter_id,
+            start_date=lock.period.start_date,
+            end_date=lock.period.end_date,
+            created_at=lock.created_at,
+            expires_at=lock.expires_at,
+            released_at=lock.released_at,
+        )
+
+    @staticmethod
+    def to_domain(model: ReservationLockModel) -> ReservationLock:
+        lock = ReservationLock.__new__(ReservationLock)
+
+        lock._id = model.id
+        lock._advertisement_id = model.advertisement_id
+        lock._renter_id = model.renter_id
+        lock._period = RentalPeriod(
+            start_date=model.start_date,
+            end_date=model.end_date,
+        )
+        lock._created_at = model.created_at
+        lock._expires_at = model.expires_at
+        lock._released_at = model.released_at
+
+        return lock

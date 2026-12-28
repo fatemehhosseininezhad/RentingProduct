@@ -1,6 +1,5 @@
 
 from datetime import datetime, timezone
-from signal import valid_signals
 
 from rental_marketplace.rental.application.dto.request_rental_dto import (
     RequestRentalDTO,
@@ -18,6 +17,7 @@ from rental_marketplace.rental.application.use_cases.release_reservation_lock im
     ReleaseReservationLock,
 )
 from rental_marketplace.rental.domain.aggregates.rental import Rental
+
 
 
 class RequestRental:
@@ -53,17 +53,6 @@ class RequestRental:
                 "Rental period exceeds maximum allowed days."
             )
 
-        has_conflict = self.rental_repository.has_conflicting_rental(
-            advertisement_id=advertisement.id,
-            period=request.period,
-            now=now,
-        )
-
-        if has_conflict:
-            raise ValueError(
-                "Advertisement is already reserved or rented."
-            )
-
         reservation_lock = self.acquire_reservation_lock.execute(
             advertisement_id=advertisement.id,
             renter_id=request.renter_id,
@@ -71,6 +60,17 @@ class RequestRental:
         )
 
         try:
+            has_conflict = self.rental_repository.has_conflicting_rental(
+                advertisement_id=advertisement.id,
+                period=request.period,
+                now=now,
+            )
+
+            if has_conflict:
+                raise ValueError(
+                    "Advertisement is already reserved or rented."
+                )
+
             rental = Rental(
                 advertisement_id=advertisement.id,
                 reservation_lock_id=reservation_lock.id,
