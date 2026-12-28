@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -23,6 +23,15 @@ class RentalRepository(Protocol):
         ...
 
     def get_by_id(self, rental_id: UUID) -> Rental | None:
+        ...
+
+    def find_confirmed_overlapping(
+        self,
+        advertisement_id: UUID,
+        start_date: date,
+        end_date: date,
+        exclude_rental_id: UUID,
+    ) -> list[Rental]:
         ...
 
     def update(self, rental: Rental) -> None:

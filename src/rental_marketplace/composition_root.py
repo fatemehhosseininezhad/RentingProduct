@@ -1,0 +1,143 @@
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Iterator
+from uuid import UUID
+
+from sqlalchemy.orm import Session
+
+from rental_marketplace.advertisement.application.use_cases.browse_advertisements import BrowseAdvertisements
+from rental_marketplace.advertisement.application.use_cases.create_advertisement import CreateAdvertisement
+from rental_marketplace.advertisement.application.use_cases.get_advertisement import GetAdvertisement
+from rental_marketplace.advertisement.application.use_cases.set_advertisement_availability import SetAdvertisementAvailability
+from rental_marketplace.advertisement.application.use_cases.update_advertisement import UpdateAdvertisement
+from rental_marketplace.advertisement.infrastructure.repositories.sqlalchemy_advertisement_repository import SQLAlchemyAdvertisementRepository
+from rental_marketplace.identity.application.ports.user_repository import UserRepository
+from rental_marketplace.identity.application.use_cases.get_user import GetUser
+from rental_marketplace.identity.application.use_cases.register_user import RegisterUser
+from rental_marketplace.identity.infrastructure.repositories.sqlalchemy_user_repository import SQLAlchemyUserRepository
+from rental_marketplace.payment.application.use_cases.confirm_payment import ConfirmPayment
+from rental_marketplace.payment.application.use_cases.create_payment import CreatePayment
+from rental_marketplace.payment.infrastructure.readers.sqlalchemy_rental_reader import SQLAlchemyRentalReader
+from rental_marketplace.payment.infrastructure.repositories.sqlalchemy_payment_repository import SQLAlchemyPaymentRepository
+from rental_marketplace.payout.application.dto.recipient_data import RecipientData
+from rental_marketplace.payout.application.event_handlers.payout_event_handlers import PayoutEventHandlers
+from rental_marketplace.payout.application.ports.bank_transfer import BankTransfer
+from rental_marketplace.payout.application.use_cases.create_payout import CreatePayout
+from rental_marketplace.payout.application.use_cases.process_payout import ProcessPayout
+from rental_marketplace.payout.infrastructure.bank_transfer.in_memory_bank_transfer import InMemoryBankTransfer
+from rental_marketplace.payout.infrastructure.repositories.sqlalchemy_payout_repository import SQLAlchemyPayoutRepository
+from rental_marketplace.rental.application.event_handlers.payment_succeeded_handler import PaymentSucceededHandler
+from rental_marketplace.rental.application.use_cases.acquire_reservation_lock import AcquireReservationLock
+from rental_marketplace.rental.application.use_cases.confirm_receipt import ConfirmReceipt
+from rental_marketplace.rental.application.use_cases.confirm_return import ConfirmReturn
+from rental_marketplace.rental.application.use_cases.expire_rental import ExpireRental
+from rental_marketplace.rental.application.use_cases.mark_delivery_failed import MarkDeliveryFailed
+from rental_marketplace.rental.application.use_cases.release_reservation_lock import ReleaseReservationLock
+from rental_marketplace.rental.application.use_cases.request_rental import RequestRental
+from rental_marketplace.rental.application.use_cases.request_return import RequestReturn
+from rental_marketplace.rental.infrastructure.readers.sqlalchemy_advertisement_reader import SQLAlchemyAdvertisementReader
+from rental_marketplace.rental.infrastructure.repositories.sqlalchemy_rental_repository import SQLAlchemyRentalRepository
+from rental_marketplace.rental.infrastructure.repositories.sqlalchemy_reservation_lock_repository import SQLAlchemyReservationLockRepository
+from rental_marketplace.shared.infrastructure.events.in_memory_event_bus import InMemoryEventBus
+from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.session import create_session
+from rental_marketplace.shared.integration_events.payment_succeeded import PaymentSucceeded
+from rental_marketplace.shared.integration_events.rental_delivery_failed import RentalDeliveryFailed
+from rental_marketplace.shared.integration_events.rental_payment_rejected import RentalPaymentRejected
+from rental_marketplace.shared.integration_events.rental_receipt_confirmed import RentalReceiptConfirmed
+
+_local_bank_transfer = InMemoryBankTransfer()
+
+
+class IdentityRecipientReader:
+    def __init__(self, users: UserRepository):
+        self.users = users
+
+    def get_by_id(self, recipient_id: UUID) -> RecipientData | None:
+        user = self.users.get_by_id(recipient_id)
+        if user is None:
+            return None
+        return RecipientData(user.id, user.iban)
+
+
+@dataclass(frozen=True)
+class Application:
+    event_bus: InMemoryEventBus
+    register_user: RegisterUser
+    get_user: GetUser
+    create_advertisement: CreateAdvertisement
+    get_advertisement: GetAdvertisement
+    browse_advertisements: BrowseAdvertisements
+    update_advertisement: UpdateAdvertisement
+    set_advertisement_availability: SetAdvertisementAvailability
+    request_rental: RequestRental
+    confirm_receipt: ConfirmReceipt
+    mark_delivery_failed: MarkDeliveryFailed
+    request_return: RequestReturn
+    confirm_return: ConfirmReturn
+    expire_rental: ExpireRental
+    create_payment: CreatePayment
+    confirm_payment: ConfirmPayment
+    create_payout: CreatePayout
+    process_payout: ProcessPayout
+
+
+def build_application(
+    session: Session,
+    bank_transfer: BankTransfer | None = None,
+) -> Application:
+    event_bus = InMemoryEventBus()
+    advertisements = SQLAlchemyAdvertisementRepository(session)
+    users = SQLAlchemyUserRepository(session)
+    rentals = SQLAlchemyRentalRepository(session)
+    reservation_locks = SQLAlchemyReservationLockRepository(session)
+    payments = SQLAlchemyPaymentRepository(session)
+    payouts = SQLAlchemyPayoutRepository(session)
+
+    create_payout = CreatePayout(payouts)
+    payment_succeeded_handler = PaymentSucceededHandler(rentals, event_bus)
+    payout_handlers = PayoutEventHandlers(IdentityRecipientReader(users), create_payout)
+    event_bus.subscribe(PaymentSucceeded, payment_succeeded_handler.handle)
+    event_bus.subscribe(RentalReceiptConfirmed, payout_handlers.owner_settlement)
+    event_bus.subscribe(RentalDeliveryFailed, payout_handlers.renter_refund)
+    event_bus.subscribe(RentalPaymentRejected, payout_handlers.renter_refund)
+
+    acquire_lock = AcquireReservationLock(reservation_locks)
+    release_lock = ReleaseReservationLock(reservation_locks)
+    return Application(
+        event_bus=event_bus,
+        register_user=RegisterUser(users),
+        get_user=GetUser(users),
+        create_advertisement=CreateAdvertisement(advertisements),
+        get_advertisement=GetAdvertisement(advertisements),
+        browse_advertisements=BrowseAdvertisements(advertisements),
+        update_advertisement=UpdateAdvertisement(advertisements),
+        set_advertisement_availability=SetAdvertisementAvailability(advertisements),
+        request_rental=RequestRental(
+            SQLAlchemyAdvertisementReader(session), rentals, acquire_lock, release_lock
+        ),
+        confirm_receipt=ConfirmReceipt(rentals, event_bus),
+        mark_delivery_failed=MarkDeliveryFailed(rentals, event_bus),
+        request_return=RequestReturn(rentals),
+        confirm_return=ConfirmReturn(rentals, event_bus),
+        expire_rental=ExpireRental(rentals),
+        create_payment=CreatePayment(SQLAlchemyRentalReader(session), payments),
+        confirm_payment=ConfirmPayment(payments, event_bus),
+        create_payout=create_payout,
+        process_payout=ProcessPayout(
+            payouts, bank_transfer if bank_transfer is not None else _local_bank_transfer
+        ),
+    )
+
+
+@contextmanager
+def application_scope(bank_transfer: BankTransfer | None = None) -> Iterator[Application]:
+    session = create_session()
+    try:
+        application = build_application(session, bank_transfer)
+        yield application
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
+    finally:
+        session.close()

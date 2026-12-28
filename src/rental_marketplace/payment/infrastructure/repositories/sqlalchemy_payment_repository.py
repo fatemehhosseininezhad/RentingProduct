@@ -2,6 +2,7 @@
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from rental_marketplace.payment.application.ports.payment_repository import (
@@ -26,7 +27,13 @@ class SQLAlchemyPaymentRepository(PaymentRepository):
 
         try:
             self.session.add(model)
-            self.session.commit()
+            self.session.flush()
+        except IntegrityError as error:
+            self.session.rollback()
+            existing = self.get_by_rental_id(payment.rental_id)
+            if existing is not None and existing.status != PaymentStatus.FAILED:
+                raise ValueError("An active payment already exists for this rental.") from error
+            raise
         except Exception:
             self.session.rollback()
             raise
@@ -86,7 +93,7 @@ class SQLAlchemyPaymentRepository(PaymentRepository):
             model.created_at = updated_model.created_at
             model.paid_at = updated_model.paid_at
 
-            self.session.commit()
+            self.session.flush()
 
         except Exception:
             self.session.rollback()

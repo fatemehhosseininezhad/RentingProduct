@@ -44,6 +44,7 @@ class ConfirmPayment:
             payment_id=payment.id,
             rental_id=payment.rental_id,
             payer_id=payment.payer_id,
+            amount=payment.amount,
         )
 
         self.event_publisher.publish(event)

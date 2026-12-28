@@ -4,6 +4,7 @@ from rental_marketplace.rental.infrastructure.persistence.sqlalchemy.models impo
 from rental_marketplace.shared.domain.value_objects.address import Address
 from rental_marketplace.shared.domain.value_objects.money import Money
 from rental_marketplace.shared.domain.value_objects.rental_period import RentalPeriod
+from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.datetime_utils import restore_utc
 
 from rental_marketplace.rental.domain.entities.reservation_lock import (
     ReservationLock,
@@ -25,6 +26,7 @@ class RentalMapper:
             advertisement_id=rental.advertisement_id,
             reservation_lock_id=rental.reservation_lock_id,
             renter_id=rental.renter_id,
+            payment_id=rental.payment_id,
             owner_id=rental.owner_id,
 
             start_date=rental.period.start_date,
@@ -64,6 +66,7 @@ class RentalMapper:
         rental._advertisement_id = model.advertisement_id
         rental._reservation_lock_id = model.reservation_lock_id
         rental._renter_id = model.renter_id
+        rental._payment_id = model.payment_id
         rental._owner_id = model.owner_id
 
         rental._period = RentalPeriod(
@@ -97,13 +100,13 @@ class RentalMapper:
 
         rental._status = RentalStatus(model.status)
 
-        rental._created_at = model.created_at
-        rental._expires_at = model.expires_at
-        rental._picked_up_at = model.picked_up_at
-        rental._return_requested_at = model.return_requested_at
-        rental._delivery_failed_at = model.delivery_failed_at
-        rental._returned_at = model.returned_at
-        rental._cancelled_at = model.cancelled_at
+        rental._created_at = restore_utc(model.created_at)
+        rental._expires_at = restore_utc(model.expires_at)
+        rental._picked_up_at = restore_utc(model.picked_up_at)
+        rental._return_requested_at = restore_utc(model.return_requested_at)
+        rental._delivery_failed_at = restore_utc(model.delivery_failed_at)
+        rental._returned_at = restore_utc(model.returned_at)
+        rental._cancelled_at = restore_utc(model.cancelled_at)
 
         return rental
 
@@ -134,8 +137,8 @@ class ReservationLockMapper:
             start_date=model.start_date,
             end_date=model.end_date,
         )
-        lock._created_at = model.created_at
-        lock._expires_at = model.expires_at
-        lock._released_at = model.released_at
+        lock._created_at = restore_utc(model.created_at)
+        lock._expires_at = restore_utc(model.expires_at)
+        lock._released_at = restore_utc(model.released_at)
 
         return lock

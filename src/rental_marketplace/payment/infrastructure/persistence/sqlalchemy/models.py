@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, Integer, String, Uuid
+from sqlalchemy import DateTime, Index, Integer, String, Uuid, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.base import Base
@@ -9,6 +9,15 @@ from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.base import
 
 class PaymentModel(Base):
     __tablename__ = "payments"
+    __table_args__ = (
+        Index(
+            "uq_payments_rental_active",
+            "rental_id",
+            unique=True,
+            sqlite_where=text("status IN ('pending', 'paid')"),
+            postgresql_where=text("status IN ('pending', 'paid')"),
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True),

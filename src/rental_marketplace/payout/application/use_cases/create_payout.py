@@ -19,6 +19,11 @@ class CreatePayout:
         amount: Money,
         purpose: PayoutPurpose,
     ) -> Payout:
+        existing = self.payout_repository.get_by_rental_and_purpose(
+            rental_id, purpose
+        )
+        if existing is not None:
+            return existing
+
         payout = Payout(rental_id, recipient_id, recipient_iban, amount, purpose)
-        self.payout_repository.add(payout)
-        return payout
+        return self.payout_repository.add(payout)

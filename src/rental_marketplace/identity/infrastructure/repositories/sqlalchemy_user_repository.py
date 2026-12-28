@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from rental_marketplace.identity.application.ports.user_repository import UserRepository
@@ -18,7 +19,14 @@ class SQLAlchemyUserRepository(UserRepository):
     def add(self, user: User) -> None:
         try:
             self.session.add(UserMapper.to_model(user))
-            self.session.commit()
+            self.session.flush()
+        except IntegrityError as error:
+            self.session.rollback()
+            if self.exists_by_phone_number(user.phone_number):
+                raise ValueError("Phone number is already registered.") from error
+            if self.exists_by_national_code(user.national_code):
+                raise ValueError("National code is already registered.") from error
+            raise
         except Exception:
             self.session.rollback()
             raise

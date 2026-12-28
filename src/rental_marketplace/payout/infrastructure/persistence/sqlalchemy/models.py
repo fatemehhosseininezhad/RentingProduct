@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, Integer, String, Uuid
+from sqlalchemy import DateTime, Integer, String, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.base import Base
@@ -9,6 +9,7 @@ from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.base import
 
 class PayoutModel(Base):
     __tablename__ = "payouts"
+    __table_args__ = (UniqueConstraint("rental_id", "purpose", name="uq_payout_rental_purpose"),)
 
     id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True),

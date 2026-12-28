@@ -1,5 +1,5 @@
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import and_, or_, select
@@ -31,7 +31,7 @@ class SQLAlchemyRentalRepository(RentalRepository):
 
         try:
             self.session.add(model)
-            self.session.commit()
+            self.session.flush()
         except Exception:
             self.session.rollback()
             raise
@@ -78,6 +78,24 @@ class SQLAlchemyRentalRepository(RentalRepository):
 
         return RentalMapper.to_domain(model)
 
+    def find_confirmed_overlapping(
+        self,
+        advertisement_id: UUID,
+        start_date: date,
+        end_date: date,
+        exclude_rental_id: UUID,
+    ) -> list[Rental]:
+        if start_date >= end_date:
+            return []
+        statement = select(RentalModel).where(
+            RentalModel.advertisement_id == advertisement_id,
+            RentalModel.id != exclude_rental_id,
+            RentalModel.status == RentalStatus.CONFIRMED.value,
+            RentalModel.start_date < end_date,
+            RentalModel.end_date > start_date,
+        )
+        return [RentalMapper.to_domain(model) for model in self.session.execute(statement).scalars()]
+
     def update(self, rental: Rental) -> None:
         try:
             model = self.session.get(RentalModel, rental.id)
@@ -90,13 +108,14 @@ class SQLAlchemyRentalRepository(RentalRepository):
             updated_model = RentalMapper.to_model(rental)
 
             model.status = updated_model.status
+            model.payment_id = updated_model.payment_id
             model.picked_up_at = updated_model.picked_up_at
             model.return_requested_at = updated_model.return_requested_at
             model.delivery_failed_at = updated_model.delivery_failed_at
             model.returned_at = updated_model.returned_at
             model.cancelled_at = updated_model.cancelled_at
 
-            self.session.commit()
+            self.session.flush()
 
         except Exception:
             self.session.rollback()

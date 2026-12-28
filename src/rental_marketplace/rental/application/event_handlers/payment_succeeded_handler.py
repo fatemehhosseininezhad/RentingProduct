@@ -35,24 +35,36 @@ class PaymentSucceededHandler:
         if rental.renter_id != event.payer_id:
             raise ValueError("Payment payer does not match rental renter.")
 
+        if rental.payment_id == event.payment_id:
+            return
+
         now = now or datetime.now(timezone.utc)
+
+        if rental.status is RentalStatus.EXPIRED:
+            rental.expire(now, event.payment_id)
+            self.rental_repository.update(rental)
+            self._publish_rejection(event, rental)
+            return
 
         if (
             rental.status is RentalStatus.PENDING_PAYMENT
             and now >= rental.expires_at
         ):
-            rental.expire(now)
+            rental.expire(now, event.payment_id)
             self.rental_repository.update(rental)
-            self.event_publisher.publish(
-                RentalPaymentRejected(
-                    payment_id=event.payment_id,
-                    rental_id=rental.id,
-                    renter_id=rental.renter_id,
-                    amount=rental.total_price,
-                )
-            )
+            self._publish_rejection(event, rental)
             return
 
-        rental.confirm_payment(now)
+        rental.confirm_payment(now, event.payment_id)
 
         self.rental_repository.update(rental)
+
+    def _publish_rejection(self, event: PaymentSucceeded, rental: Rental) -> None:
+        self.event_publisher.publish(
+            RentalPaymentRejected(
+                payment_id=event.payment_id,
+                rental_id=rental.id,
+                renter_id=rental.renter_id,
+                amount=event.amount,
+            )
+        )

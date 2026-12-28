@@ -33,6 +33,12 @@ class RentalModel(Base):
         index=True,
     )
 
+    payment_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        nullable=True,
+        unique=True,
+    )
+
     owner_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True),
         nullable=False,

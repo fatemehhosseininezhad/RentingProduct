@@ -2,6 +2,7 @@ from rental_marketplace.payment.domain.aggregates.payment import Payment
 from rental_marketplace.payment.domain.enums.payment_status import PaymentStatus
 from rental_marketplace.payment.infrastructure.persistence.sqlalchemy.models import PaymentModel
 from rental_marketplace.shared.domain.value_objects.money import Money
+from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.datetime_utils import restore_utc
 
 
 class PaymentMapper:
@@ -35,7 +36,7 @@ class PaymentMapper:
 
         payment._status = PaymentStatus(model.status)
         payment._transaction_id = model.transaction_id
-        payment._created_at = model.created_at
-        payment._paid_at = model.paid_at
+        payment._created_at = restore_utc(model.created_at)
+        payment._paid_at = restore_utc(model.paid_at)
 
         return payment

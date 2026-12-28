@@ -12,7 +12,8 @@ class InMemoryEventBus:
         event_type: type,
         handler: Callable,
     ) -> None:
-        self._handlers[event_type].append(handler)
+        if handler not in self._handlers[event_type]:
+            self._handlers[event_type].append(handler)
 
     def publish(self, event: object) -> None:
         event_type = type(event)

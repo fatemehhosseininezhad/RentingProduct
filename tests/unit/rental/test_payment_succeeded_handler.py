@@ -61,6 +61,7 @@ def payment_succeeded(rental, payer_id=None):
         payment_id=uuid4(),
         rental_id=rental.id,
         payer_id=payer_id or rental.renter_id,
+        amount=rental.total_price,
     )
 
 
@@ -117,3 +118,16 @@ def test_payment_for_non_pending_rental_keeps_invalid_state_error():
     assert rental.status is RentalStatus.CONFIRMED
     assert repository.updated == []
     assert publisher.published == []
+
+
+def test_duplicate_late_payment_event_does_not_publish_twice():
+    rental = make_rental()
+    handler, repository, publisher = setup(rental)
+    payment = payment_succeeded(rental)
+
+    handler.handle(payment, now=rental.expires_at)
+    handler.handle(payment, now=rental.expires_at)
+
+    assert rental.status is RentalStatus.EXPIRED
+    assert len(repository.updated) == 1
+    assert len(publisher.published) == 1

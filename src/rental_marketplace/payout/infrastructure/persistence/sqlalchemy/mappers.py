@@ -4,6 +4,7 @@ from rental_marketplace.payout.domain.enums.payout_purpose import PayoutPurpose
 from rental_marketplace.payout.infrastructure.persistence.sqlalchemy.models import PayoutModel
 from rental_marketplace.shared.domain.value_objects.iban import IBAN
 from rental_marketplace.shared.domain.value_objects.money import Money
+from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.datetime_utils import restore_utc
 
 
 class PayoutMapper:
@@ -43,7 +44,7 @@ class PayoutMapper:
         payout._status = PayoutStatus(model.status)
         payout._transaction_id = model.transaction_id
         payout._attempt_count = model.attempt_count
-        payout._created_at = model.created_at
-        payout._completed_at = model.completed_at
+        payout._created_at = restore_utc(model.created_at)
+        payout._completed_at = restore_utc(model.completed_at)
 
         return payout

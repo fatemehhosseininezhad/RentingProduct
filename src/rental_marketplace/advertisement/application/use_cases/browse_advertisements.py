@@ -1,0 +1,10 @@
+from rental_marketplace.advertisement.application.ports.advertisement_repository import AdvertisementRepository
+from rental_marketplace.advertisement.domain.aggregates.advertisement import Advertisement
+
+
+class BrowseAdvertisements:
+    def __init__(self, repository: AdvertisementRepository):
+        self.repository = repository
+
+    def execute(self) -> list[Advertisement]:
+        return self.repository.get_active()

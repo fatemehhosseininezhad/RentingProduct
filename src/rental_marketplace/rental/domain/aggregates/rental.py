@@ -60,6 +60,7 @@ class Rental:
         )
 
         self._status = RentalStatus.PENDING_PAYMENT
+        self._payment_id = None
 
         self._picked_up_at = None
         self._return_requested_at = None
@@ -153,6 +154,10 @@ class Rental:
         return self._status
 
     @property
+    def payment_id(self) -> UUID | None:
+        return self._payment_id
+
+    @property
     def pickup_address(self) -> Address:
         return self._pickup_address
 
@@ -191,7 +196,18 @@ class Rental:
     def confirm_payment(
         self,
         now: datetime | None = None,
+        payment_id: UUID | None = None,
     ) -> None:
+
+        if payment_id is not None and not isinstance(payment_id, UUID):
+            raise TypeError("Payment ID must be a UUID.")
+
+        if (
+            self._status == RentalStatus.CONFIRMED
+            and payment_id is not None
+            and self._payment_id == payment_id
+        ):
+            return
 
         if self._status != RentalStatus.PENDING_PAYMENT:
             raise ValueError("Rental is not waiting for payment.")
@@ -205,11 +221,27 @@ class Rental:
             raise ValueError("Payment hold has expired.")
 
         self._status = RentalStatus.CONFIRMED
+        self._payment_id = payment_id
 
     def expire(
         self,
         now: datetime | None = None,
+        payment_id: UUID | None = None,
     ) -> None:
+
+        if payment_id is not None and not isinstance(payment_id, UUID):
+            raise TypeError("Payment ID must be a UUID.")
+
+        if self._status == RentalStatus.EXPIRED and payment_id is not None:
+            now = self._validate_now(now)
+            if now < self._expires_at:
+                raise ValueError("Payment hold has not expired yet.")
+            if self._payment_id is None:
+                self._payment_id = payment_id
+                return
+            if self._payment_id == payment_id:
+                return
+            raise ValueError("Rental already has a different payment.")
 
         if self._status != RentalStatus.PENDING_PAYMENT:
             raise ValueError("Only pending rentals can expire.")
@@ -220,6 +252,7 @@ class Rental:
             raise ValueError("Payment hold has not expired yet.")
 
         self._status = RentalStatus.EXPIRED
+        self._payment_id = payment_id
 
     def cancel(
         self,

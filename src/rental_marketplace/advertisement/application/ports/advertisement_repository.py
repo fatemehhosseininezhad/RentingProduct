@@ -1,3 +1,4 @@
+from uuid import UUID
 from typing import Protocol
 
 from rental_marketplace.advertisement.domain.aggregates.advertisement import Advertisement
@@ -5,4 +6,13 @@ from rental_marketplace.advertisement.domain.aggregates.advertisement import Adv
 
 class AdvertisementRepository(Protocol):
     def add(self, advertisement: Advertisement) -> None:
+        ...
+
+    def get_by_id(self, advertisement_id: UUID) -> Advertisement | None:
+        ...
+
+    def get_active(self) -> list[Advertisement]:
+        ...
+
+    def update(self, advertisement: Advertisement) -> None:
         ...

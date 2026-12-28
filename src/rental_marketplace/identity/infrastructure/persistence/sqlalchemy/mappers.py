@@ -5,6 +5,7 @@ from rental_marketplace.shared.domain.value_objects.address import Address
 from rental_marketplace.shared.domain.value_objects.email import Email
 from rental_marketplace.shared.domain.value_objects.national_code import NationalCode
 from rental_marketplace.shared.domain.value_objects.phone_number import PhoneNumber
+from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.datetime_utils import restore_utc
 
 
 class UserMapper:
@@ -38,5 +39,5 @@ class UserMapper:
         user._address = Address(model.country, model.city, model.street, model.postal_code)
         user._iban = IBAN(model.iban)
         user._is_active = model.is_active
-        user._created_at = model.created_at
+        user._created_at = restore_utc(model.created_at)
         return user

@@ -64,3 +64,19 @@ def test_repository_persists_and_reconstructs_payout(session):
     assert restored.created_at.replace(tzinfo=None) == payout.created_at.replace(tzinfo=None)
     assert restored.completed_at is not None
     assert restored.completed_at.replace(tzinfo=None) == payout.completed_at.replace(tzinfo=None)
+
+
+def test_repository_claim_prevents_second_processing_attempt(session):
+    payout = Payout(
+        uuid4(), uuid4(), IBAN("IR840629600000001003242000"),
+        Money(600, "IRT"), PayoutPurpose.OWNER_SETTLEMENT,
+    )
+    repository = SQLAlchemyPayoutRepository(session)
+    repository.add(payout)
+
+    claimed = repository.claim_for_processing(payout.id)
+    duplicate_claim = repository.claim_for_processing(payout.id)
+
+    assert claimed is not None
+    assert claimed.status is PayoutStatus.PROCESSING
+    assert duplicate_claim is None

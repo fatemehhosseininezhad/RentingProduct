@@ -15,6 +15,17 @@ class PayoutRepositoryFake:
 
     def add(self, payout):
         self.added.append(payout)
+        return payout
+
+    def get_by_rental_and_purpose(self, rental_id, purpose):
+        return next(
+            (
+                payout
+                for payout in self.added
+                if payout.rental_id == rental_id and payout.purpose is purpose
+            ),
+            None,
+        )
 
 
 @pytest.mark.parametrize(
@@ -68,3 +79,17 @@ def test_create_payout_does_not_persist_invalid_purpose():
         )
 
     assert repository.added == []
+
+
+def test_create_payout_is_idempotent_per_rental_and_purpose():
+    repository = PayoutRepositoryFake()
+    use_case = CreatePayout(repository)
+    args = (
+        uuid4(), uuid4(), IBAN("IR840629600000001003242000"),
+        Money(600, "IRT"), PayoutPurpose.RENTER_REFUND,
+    )
+    first = use_case.execute(*args)
+    duplicate = use_case.execute(*args)
+
+    assert duplicate is first
+    assert repository.added == [first]
