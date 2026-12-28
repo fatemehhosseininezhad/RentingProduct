@@ -52,6 +52,48 @@ def create_advertisement(application, title="Camera"):
     )
 
 
+def authenticate(client, email, phone, national_code):
+    registration = client.post(
+        "/api/v1/users",
+        json={
+            "first_name": "Test",
+            "last_name": "User",
+            "email": email,
+            "phone_number": phone,
+            "national_code": national_code,
+            "password": "valid-test-password",
+            "address": {
+                "country": "Iran",
+                "city": "Tehran",
+                "street": "Street",
+                "postal_code": "1234567890",
+            },
+            "iban": "IR840629600000001003242000",
+        },
+    )
+    assert registration.status_code == 201
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": "valid-test-password"},
+    )
+    assert login.status_code == 200
+    return registration.json()["id"], {
+        "Authorization": f"Bearer {login.json()['access_token']}"
+    }
+
+
+def advertisement_payload(**overrides):
+    payload = {
+        "title": "Camera",
+        "description": "Lens kit",
+        "daily_price_amount": 1200,
+        "daily_price_currency": "IRT",
+        "max_rental_days": 7,
+    }
+    payload.update(overrides)
+    return payload
+
+
 def test_list_returns_active_advertisements_with_flat_price_and_status(advertisement_api):
     client, application = advertisement_api
     active = create_advertisement(application, "Active camera")
@@ -108,3 +150,140 @@ def test_invalid_advertisement_id_returns_422(advertisement_api):
     response = client.get("/api/v1/advertisements/not-a-uuid")
 
     assert response.status_code == 422
+
+
+def test_authenticated_owner_can_create_advertisement(advertisement_api):
+    client, _ = advertisement_api
+    owner_id, headers = authenticate(
+        client, "owner@example.com", "09123456781", "1234567891"
+    )
+
+    response = client.post(
+        "/api/v1/advertisements", json=advertisement_payload(), headers=headers
+    )
+
+    assert response.status_code == 201
+    assert response.json()["owner_id"] == owner_id
+    assert response.json()["daily_price_amount"] == 1200
+    assert response.json()["daily_price_currency"] == "IRT"
+
+
+def test_advertisement_creation_requires_auth_and_rejects_client_owner_id(
+    advertisement_api,
+):
+    client, _ = advertisement_api
+    unauthenticated = client.post(
+        "/api/v1/advertisements", json=advertisement_payload()
+    )
+    owner_id, headers = authenticate(
+        client, "owner@example.com", "09123456781", "1234567891"
+    )
+    forged_owner = client.post(
+        "/api/v1/advertisements",
+        json=advertisement_payload(owner_id=str(owner_id)),
+        headers=headers,
+    )
+
+    assert unauthenticated.status_code == 401
+    assert forged_owner.status_code == 422
+
+
+def test_owner_can_update_advertisement(advertisement_api):
+    client, _ = advertisement_api
+    owner_id, headers = authenticate(
+        client, "owner@example.com", "09123456781", "1234567891"
+    )
+    created = client.post(
+        "/api/v1/advertisements", json=advertisement_payload(), headers=headers
+    ).json()
+
+    response = client.patch(
+        f"/api/v1/advertisements/{created['id']}",
+        json={"title": "Updated camera", "daily_price_amount": 1800},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["owner_id"] == owner_id
+    assert response.json()["title"] == "Updated camera"
+    assert response.json()["daily_price_amount"] == 1800
+
+
+def test_another_user_cannot_update_advertisement(advertisement_api):
+    client, _ = advertisement_api
+    _, owner_headers = authenticate(
+        client, "owner@example.com", "09123456781", "1234567891"
+    )
+    created = client.post(
+        "/api/v1/advertisements",
+        json=advertisement_payload(),
+        headers=owner_headers,
+    ).json()
+    _, other_headers = authenticate(
+        client, "other@example.com", "09123456782", "0000000019"
+    )
+
+    response = client.patch(
+        f"/api/v1/advertisements/{created['id']}",
+        json={"title": "Stolen listing"},
+        headers=other_headers,
+    )
+
+    assert response.status_code == 403
+
+
+def test_owner_can_change_availability_and_another_user_cannot(advertisement_api):
+    client, _ = advertisement_api
+    owner_id, owner_headers = authenticate(
+        client, "owner@example.com", "09123456781", "1234567891"
+    )
+    created = client.post(
+        "/api/v1/advertisements",
+        json=advertisement_payload(),
+        headers=owner_headers,
+    ).json()
+    unavailable = client.patch(
+        f"/api/v1/advertisements/{created['id']}/availability",
+        json={"available": False},
+        headers=owner_headers,
+    )
+    _, other_headers = authenticate(
+        client, "other@example.com", "09123456782", "0000000019"
+    )
+    unauthorized = client.patch(
+        f"/api/v1/advertisements/{created['id']}/availability",
+        json={"available": True},
+        headers=other_headers,
+    )
+
+    assert unavailable.status_code == 200
+    assert unavailable.json()["status"] == "unavailable"
+    assert unavailable.json()["owner_id"] == owner_id
+    assert unauthorized.status_code == 403
+
+
+def test_write_routes_return_404_or_422_for_invalid_requests(advertisement_api):
+    client, _ = advertisement_api
+    _, headers = authenticate(
+        client, "owner@example.com", "09123456781", "1234567891"
+    )
+
+    missing = client.patch(
+        f"/api/v1/advertisements/{uuid4()}",
+        json={"title": "Not found"},
+        headers=headers,
+    )
+    invalid_create = client.post(
+        "/api/v1/advertisements",
+        json=advertisement_payload(daily_price_amount=-1),
+        headers=headers,
+    )
+    invalid_update = client.patch(
+        f"/api/v1/advertisements/{uuid4()}",
+        json={"daily_price_amount": -1},
+        headers=headers,
+    )
+
+    assert missing.status_code == 404
+    assert invalid_create.status_code == 422
+    assert invalid_update.status_code == 422

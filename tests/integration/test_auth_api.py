@@ -105,6 +105,14 @@ def test_login_issues_token_and_authenticated_user_is_loaded(auth_client):
     )
     assert protected.status_code == 200
     assert protected.json() == {"id": registered["id"]}
+    me = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {response.json()['access_token']}"},
+    )
+    assert me.status_code == 200
+    assert me.json()["id"] == registered["id"]
+    assert "national_code" not in me.json()
+    assert "iban" not in me.json()
 
 
 @pytest.mark.parametrize(
@@ -157,8 +165,14 @@ def test_invalid_expired_and_missing_tokens_return_401(auth_client):
         "/protected", headers={"Authorization": f"Bearer {expired}"}
     )
     missing_response = client.get("/protected")
+    me_missing = client.get("/api/v1/auth/me")
+    me_invalid = client.get(
+        "/api/v1/auth/me", headers={"Authorization": "Bearer invalid.token.value"}
+    )
 
     assert invalid_response.status_code == 401
     assert expired_response.status_code == 401
     assert missing_response.status_code == 401
+    assert me_missing.status_code == 401
+    assert me_invalid.status_code == 401
     assert missing_response.headers["www-authenticate"] == "Bearer"

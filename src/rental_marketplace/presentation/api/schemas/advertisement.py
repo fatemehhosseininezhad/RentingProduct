@@ -1,7 +1,18 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import AliasPath, BaseModel, ConfigDict, Field
+from typing import Literal
+
+from pydantic import (
+    AliasPath,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
 
 
 class AdvertisementResponse(BaseModel):
@@ -20,3 +31,53 @@ class AdvertisementResponse(BaseModel):
     max_rental_days: int
     status: str
     created_at: datetime
+
+
+class AdvertisementCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str
+    description: str
+    daily_price_amount: StrictInt = Field(gt=0)
+    daily_price_currency: Literal["IRT", "IRR"]
+    max_rental_days: StrictInt = Field(gt=0)
+
+    @field_validator("title", "description")
+    @classmethod
+    def require_nonempty_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Advertisement text fields cannot be empty.")
+        return value
+
+
+class AdvertisementUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = None
+    description: str | None = None
+    daily_price_amount: StrictInt | None = Field(default=None, gt=0)
+    daily_price_currency: Literal["IRT", "IRR"] | None = None
+    max_rental_days: StrictInt | None = Field(default=None, gt=0)
+
+    @field_validator("title", "description")
+    @classmethod
+    def require_nonempty_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Advertisement text fields cannot be empty.")
+        return value
+
+    @model_validator(mode="after")
+    def require_changes(self):
+        if all(value is None for value in self.model_dump().values()):
+            raise ValueError("At least one advertisement field must be provided.")
+        return self
+
+
+class AdvertisementAvailabilityRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    available: StrictBool

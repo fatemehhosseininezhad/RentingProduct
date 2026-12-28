@@ -42,6 +42,7 @@ def register_user(
             ),
             iban=IBAN(payload.iban),
             password=payload.password,
+
         )
     except PhoneNumberAlreadyRegistered as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error

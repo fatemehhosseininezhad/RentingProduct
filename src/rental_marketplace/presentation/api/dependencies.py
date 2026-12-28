@@ -11,6 +11,15 @@ from rental_marketplace.advertisement.application.use_cases.browse_advertisement
 from rental_marketplace.advertisement.application.use_cases.get_advertisement import (
     GetAdvertisement,
 )
+from rental_marketplace.advertisement.application.use_cases.create_advertisement import (
+    CreateAdvertisement,
+)
+from rental_marketplace.advertisement.application.use_cases.update_advertisement import (
+    UpdateAdvertisement,
+)
+from rental_marketplace.advertisement.application.use_cases.set_advertisement_availability import (
+    SetAdvertisementAvailability,
+)
 from rental_marketplace.identity.application.use_cases.register_user import RegisterUser
 from rental_marketplace.identity.application.use_cases.login_user import LoginUser
 from rental_marketplace.identity.application.use_cases.authenticate_user import AuthenticateUser
@@ -41,6 +50,24 @@ def get_advertisement(
     application: Annotated[Application, Depends(get_application)],
 ) -> GetAdvertisement:
     return application.get_advertisement
+
+
+def get_create_advertisement(
+    application: Annotated[Application, Depends(get_application)],
+) -> CreateAdvertisement:
+    return application.create_advertisement
+
+
+def get_update_advertisement(
+    application: Annotated[Application, Depends(get_application)],
+) -> UpdateAdvertisement:
+    return application.update_advertisement
+
+
+def get_set_advertisement_availability(
+    application: Annotated[Application, Depends(get_application)],
+) -> SetAdvertisementAvailability:
+    return application.set_advertisement_availability
 
 
 def get_login_user(
