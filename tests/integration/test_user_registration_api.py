@@ -52,6 +52,7 @@ def user_payload(**overrides):
         "email": "user@example.com",
         "phone_number": "09123456789",
         "national_code": "1234567891",
+        "password": "correct-horse-battery-staple",
         "address": {
             "country": "Iran",
             "city": "Tehran",
@@ -81,7 +82,11 @@ def test_registration_returns_public_fields_and_persists_user(api_client):
     assert data["is_active"] is True
     assert payload["national_code"] not in response.text
     assert payload["iban"] not in response.text
-    assert session.get(UserModel, UUID(data["id"])) is not None
+    assert payload["password"] not in response.text
+    stored = session.get(UserModel, UUID(data["id"]))
+    assert stored is not None
+    assert stored.password_hash != payload["password"]
+    assert stored.password_hash.startswith("$argon2")
 
 
 @pytest.mark.parametrize(

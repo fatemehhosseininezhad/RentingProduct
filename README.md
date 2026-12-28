@@ -23,3 +23,14 @@ initializes missing tables using `DATABASE_URL`.
 
 Run the test suite with `pip install -r requirements-dev.txt` followed by
 `python -m pytest -q`.
+
+## Authentication configuration
+
+Set `JWT_SECRET_KEY` to a secret of at least 32 characters in deployed
+environments. `JWT_ACCESS_TOKEN_MINUTES` sets access-token lifetime and defaults
+to 30. When no secret is configured, development uses a generated process-local
+secret; tokens become invalid after restart and across workers.
+
+Existing databases need `password_hash VARCHAR(255) NULL` added to `users` and
+a unique index on `users.email` before deploying this schema. Existing users
+have no password hash and cannot log in until a password-setting flow exists.

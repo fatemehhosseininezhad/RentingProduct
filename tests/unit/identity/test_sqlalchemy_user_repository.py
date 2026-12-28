@@ -48,13 +48,18 @@ def test_repository_persists_and_rehydrates_user_with_iban(session):
     repository = SQLAlchemyUserRepository(session)
     user = create_user()
 
-    repository.add(user)
+    repository.add(user, "encoded-password-hash")
     result = repository.get_by_id(user.id)
+    credentials = repository.get_credentials_by_email(user.email)
 
     assert result is not None
+    assert credentials is not None
+    assert credentials.password_hash == "encoded-password-hash"
+    assert not hasattr(result, "password_hash")
     assert result.iban == user.iban
     assert repository.exists_by_phone_number(user.phone_number)
     assert repository.exists_by_national_code(user.national_code)
+    assert repository.exists_by_email(user.email)
 
 
 def test_repository_returns_none_for_unknown_user(session):

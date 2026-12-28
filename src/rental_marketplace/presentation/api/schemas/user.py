@@ -21,6 +21,7 @@ class RegisterUserRequest(BaseModel):
     email: str = Field(examples=["fatemeh@example.com"])
     phone_number: str = Field(examples=["09123456789"])
     national_code: str = Field(examples=["1234567891"])
+    password: str = Field(min_length=1, repr=False)
     address: AddressRequest
     iban: str = Field(examples=["IR820540102680020817909002"])
 

@@ -3,6 +3,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from rental_marketplace.presentation.api.routers.advertisements import (
+    router as advertisements_router,
+)
+from rental_marketplace.presentation.api.routers.auth import router as auth_router
 from rental_marketplace.presentation.api.routers.users import router as users_router
 from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.database import (
     initialize_database,
@@ -17,6 +21,8 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="RentingProduct API", version="1.0.0", lifespan=lifespan)
 app.include_router(users_router)
+app.include_router(advertisements_router)
+app.include_router(auth_router)
 
 
 @app.exception_handler(Exception)

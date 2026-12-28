@@ -12,9 +12,15 @@ from rental_marketplace.advertisement.application.use_cases.set_advertisement_av
 from rental_marketplace.advertisement.application.use_cases.update_advertisement import UpdateAdvertisement
 from rental_marketplace.advertisement.infrastructure.repositories.sqlalchemy_advertisement_repository import SQLAlchemyAdvertisementRepository
 from rental_marketplace.identity.application.ports.user_repository import UserRepository
+from rental_marketplace.identity.application.ports.access_token_service import AccessTokenService
+from rental_marketplace.identity.application.ports.password_hasher import PasswordHasher
+from rental_marketplace.identity.application.use_cases.authenticate_user import AuthenticateUser
 from rental_marketplace.identity.application.use_cases.get_user import GetUser
+from rental_marketplace.identity.application.use_cases.login_user import LoginUser
 from rental_marketplace.identity.application.use_cases.register_user import RegisterUser
 from rental_marketplace.identity.infrastructure.repositories.sqlalchemy_user_repository import SQLAlchemyUserRepository
+from rental_marketplace.identity.infrastructure.security.argon2_password_hasher import Argon2PasswordHasher
+from rental_marketplace.identity.infrastructure.security.jwt_access_token_service import JWTAccessTokenService
 from rental_marketplace.payment.application.use_cases.confirm_payment import ConfirmPayment
 from rental_marketplace.payment.application.use_cases.create_payment import CreatePayment
 from rental_marketplace.payment.infrastructure.readers.sqlalchemy_rental_reader import SQLAlchemyRentalReader
@@ -79,11 +85,15 @@ class Application:
     confirm_payment: ConfirmPayment
     create_payout: CreatePayout
     process_payout: ProcessPayout
+    login_user: LoginUser
+    authenticate_user: AuthenticateUser
 
 
 def build_application(
     session: Session,
     bank_transfer: BankTransfer | None = None,
+    password_hasher: PasswordHasher | None = None,
+    access_token_service: AccessTokenService | None = None,
 ) -> Application:
     event_bus = InMemoryEventBus()
     advertisements = SQLAlchemyAdvertisementRepository(session)
@@ -92,6 +102,8 @@ def build_application(
     reservation_locks = SQLAlchemyReservationLockRepository(session)
     payments = SQLAlchemyPaymentRepository(session)
     payouts = SQLAlchemyPayoutRepository(session)
+    password_hasher = password_hasher or Argon2PasswordHasher()
+    access_token_service = access_token_service or JWTAccessTokenService()
 
     create_payout = CreatePayout(payouts)
     payment_succeeded_handler = PaymentSucceededHandler(rentals, event_bus)
@@ -105,7 +117,7 @@ def build_application(
     release_lock = ReleaseReservationLock(reservation_locks)
     return Application(
         event_bus=event_bus,
-        register_user=RegisterUser(users),
+        register_user=RegisterUser(users, password_hasher),
         get_user=GetUser(users),
         create_advertisement=CreateAdvertisement(advertisements),
         get_advertisement=GetAdvertisement(advertisements),
@@ -126,6 +138,8 @@ def build_application(
         process_payout=ProcessPayout(
             payouts, bank_transfer if bank_transfer is not None else _local_bank_transfer
         ),
+        login_user=LoginUser(users, password_hasher, access_token_service),
+        authenticate_user=AuthenticateUser(users, access_token_service),
     )
 
 

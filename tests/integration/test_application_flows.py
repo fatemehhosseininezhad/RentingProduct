@@ -51,6 +51,7 @@ def register(application, first_name, phone, national_code):
         NationalCode(national_code),
         Address("Iran", "Tehran", "Street", "1234567890"),
         IBAN("IR840629600000001003242000"),
+        "integration-test-password",
     )
 
 
