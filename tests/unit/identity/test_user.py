@@ -6,6 +6,7 @@ from rental_marketplace.shared.domain.value_objects.address import Address
 from rental_marketplace.shared.domain.value_objects.email import Email
 from rental_marketplace.shared.domain.value_objects.phone_number import PhoneNumber
 from rental_marketplace.shared.domain.value_objects.national_code import NationalCode
+from rental_marketplace.shared.domain.value_objects.iban import IBAN
 
 
 def create_user():
@@ -16,6 +17,7 @@ def create_user():
         PhoneNumber("09123456789"),
         NationalCode("1234567891"),
         Address("Iran", "Tehran", "Street", "123"),
+        IBAN("IR840629600000001003242000"),
     )
 
 
@@ -62,6 +64,7 @@ def test_user_rejects_empty_names(first, last):
             PhoneNumber("09123456789"),
             NationalCode("1234567891"),
             Address("Iran", "Tehran", "Street", "123"),
+            IBAN("IR840629600000001003242000"),
         )
 
 
@@ -74,6 +77,7 @@ def test_user_validates_value_objects_and_activation():
             PhoneNumber("09123456789"),
             NationalCode("1234567891"),
             Address("Iran", "Tehran", "Street", "123"),
+            IBAN("IR840629600000001003242000"),
         )
 
     user = create_user()

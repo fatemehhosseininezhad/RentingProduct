@@ -57,8 +57,8 @@ class SQLAlchemyRentalRepository(RentalRepository):
         statement = select(RentalModel.id).where(
             RentalModel.advertisement_id == advertisement_id,
 
-            RentalModel.start_date <= period.end_date,
-            RentalModel.end_date >= period.start_date,
+            RentalModel.start_date < period.end_date,
+            RentalModel.end_date > period.start_date,
 
             or_(
                 RentalModel.status.in_(active_statuses),

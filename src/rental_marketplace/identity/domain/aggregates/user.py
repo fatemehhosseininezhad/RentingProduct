@@ -6,6 +6,7 @@ from rental_marketplace.shared.domain.value_objects.email import Email
 from rental_marketplace.shared.domain.value_objects.phone_number import PhoneNumber
 from rental_marketplace.shared.domain.value_objects.address import Address
 from rental_marketplace.shared.domain.value_objects.national_code import NationalCode
+from rental_marketplace.shared.domain.value_objects.iban import IBAN
 
 
 class User:
@@ -17,6 +18,7 @@ class User:
         phone_number: PhoneNumber,
         national_code: NationalCode,
         address: Address,
+        iban: IBAN,
     ):
         self._validate_name(first_name, "First name")
         self._validate_name(last_name, "Last name")
@@ -33,6 +35,9 @@ class User:
         if not isinstance(national_code, NationalCode):
             raise TypeError("National code must be a NationalCode object.")
 
+        if not isinstance(iban, IBAN):
+            raise TypeError("IBAN must be an IBAN object.")
+
         self._id = uuid4()
         self._first_name = first_name.strip()
         self._last_name = last_name.strip()
@@ -40,6 +45,7 @@ class User:
         self._phone_number = phone_number
         self._national_code = national_code
         self._address = address
+        self._iban = iban
         self._is_active = True
         self._created_at = datetime.now(timezone.utc)
 
@@ -70,6 +76,10 @@ class User:
     @property
     def address(self) -> Address:
         return self._address
+
+    @property
+    def iban(self) -> IBAN:
+        return self._iban
 
     @property
     def is_active(self) -> bool:

@@ -4,6 +4,7 @@ from rental_marketplace.shared.domain.value_objects.national_code import Nationa
 from rental_marketplace.shared.domain.value_objects.address import Address
 from rental_marketplace.shared.domain.value_objects.email import Email
 from rental_marketplace.shared.domain.value_objects.phone_number import PhoneNumber
+from rental_marketplace.shared.domain.value_objects.iban import IBAN
 
 
 class RegisterUser:
@@ -18,6 +19,7 @@ class RegisterUser:
         phone_number: PhoneNumber,
         national_code: NationalCode,
         address: Address,
+        iban: IBAN,
     ) -> User:
 
         if self.user_repository.exists_by_phone_number(phone_number):
@@ -33,6 +35,7 @@ class RegisterUser:
             phone_number=phone_number,
             national_code=national_code,
             address=address,
+            iban=iban,
         )
 
         self.user_repository.add(user)
