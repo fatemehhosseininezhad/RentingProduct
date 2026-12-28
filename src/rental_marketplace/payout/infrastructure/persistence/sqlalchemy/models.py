@@ -21,8 +21,19 @@ class PayoutModel(Base):
         index=True,
     )
 
-    owner_id: Mapped[UUID] = mapped_column(
+    recipient_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True),
+        nullable=False,
+        index=True,
+    )
+
+    recipient_iban: Mapped[str] = mapped_column(
+        String(26),
+        nullable=False,
+    )
+
+    purpose: Mapped[str] = mapped_column(
+        String(30),
         nullable=False,
         index=True,
     )

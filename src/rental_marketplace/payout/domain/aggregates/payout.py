@@ -3,31 +3,41 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from rental_marketplace.shared.domain.value_objects.money import Money
+from rental_marketplace.shared.domain.value_objects.iban import IBAN
 from rental_marketplace.payout.domain.enums.payout_status import PayoutStatus
+from rental_marketplace.payout.domain.enums.payout_purpose import PayoutPurpose
 
 
 class Payout:
     def __init__(
         self,
         rental_id: UUID,
-        owner_id: UUID,
+        recipient_id: UUID,
+        recipient_iban: IBAN,
         amount: Money,
+        purpose: PayoutPurpose,
     ):
         if not isinstance(rental_id, UUID):
             raise TypeError("Rental ID must be a UUID.")
 
-        if not isinstance(owner_id, UUID):
-            raise TypeError("Owner ID must be a UUID.")
+        if not isinstance(recipient_id, UUID):
+            raise TypeError("Recipient ID must be a UUID.")
+
+        if not isinstance(recipient_iban, IBAN):
+            raise TypeError("Recipient IBAN must be an IBAN object.")
 
         if not isinstance(amount, Money):
             raise TypeError("Amount must be a Money object.")
 
-
+        if not isinstance(purpose, PayoutPurpose):
+            raise TypeError("Payout purpose must be a PayoutPurpose.")
 
         self._id = uuid4()
         self._rental_id = rental_id
-        self._owner_id = owner_id
+        self._recipient_id = recipient_id
+        self._recipient_iban = recipient_iban
         self._amount = amount
+        self._purpose = purpose
         self._status = PayoutStatus.PENDING
         self._transaction_id = None
         self._attempt_count = 0
@@ -43,12 +53,20 @@ class Payout:
         return self._rental_id
 
     @property
-    def owner_id(self) -> UUID:
-        return self._owner_id
+    def recipient_id(self) -> UUID:
+        return self._recipient_id
+
+    @property
+    def recipient_iban(self) -> IBAN:
+        return self._recipient_iban
 
     @property
     def amount(self) -> Money:
         return self._amount
+
+    @property
+    def purpose(self) -> PayoutPurpose:
+        return self._purpose
 
     @property
     def status(self) -> PayoutStatus:

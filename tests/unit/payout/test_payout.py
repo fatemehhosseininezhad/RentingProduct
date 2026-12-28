@@ -3,12 +3,65 @@ from uuid import uuid4
 import pytest
 
 from rental_marketplace.payout.domain.aggregates.payout import Payout
+from rental_marketplace.payout.domain.enums.payout_purpose import PayoutPurpose
 from rental_marketplace.payout.domain.enums.payout_status import PayoutStatus
+from rental_marketplace.shared.domain.value_objects.iban import IBAN
 from rental_marketplace.shared.domain.value_objects.money import Money
 
 
-def create_payout():
-    return Payout(uuid4(), uuid4(), Money(500, "IRT"))
+def create_payout(purpose=PayoutPurpose.OWNER_SETTLEMENT):
+    return Payout(
+        uuid4(),
+        uuid4(),
+        IBAN("IR840629600000001003242000"),
+        Money(500, "IRT"),
+        purpose,
+    )
+
+
+@pytest.mark.parametrize(
+    "purpose",
+    [PayoutPurpose.OWNER_SETTLEMENT, PayoutPurpose.RENTER_REFUND],
+)
+def test_payout_supports_both_purposes(purpose):
+    recipient_id = uuid4()
+    recipient_iban = IBAN("IR840629600000001003242000")
+    payout = Payout(
+        uuid4(), recipient_id, recipient_iban, Money(500, "IRT"), purpose
+    )
+
+    assert payout.recipient_id == recipient_id
+    assert payout.recipient_iban is recipient_iban
+    assert payout.purpose is purpose
+
+
+def test_payout_validates_recipient_and_payout_details():
+    rental_id = uuid4()
+    recipient_id = uuid4()
+    iban = IBAN("IR840629600000001003242000")
+    amount = Money(500, "IRT")
+    purpose = PayoutPurpose.OWNER_SETTLEMENT
+
+    with pytest.raises(TypeError, match="Recipient ID"):
+        Payout(rental_id, "bad", iban, amount, purpose)
+    with pytest.raises(TypeError, match="Recipient IBAN"):
+        Payout(rental_id, recipient_id, "bad", amount, purpose)
+    with pytest.raises(TypeError, match="Amount"):
+        Payout(rental_id, recipient_id, iban, 500, purpose)
+    with pytest.raises(TypeError, match="Payout purpose"):
+        Payout(rental_id, recipient_id, iban, amount, "owner_settlement")
+
+
+def test_payout_keeps_iban_snapshot():
+    original_iban = IBAN("IR840629600000001003242000")
+    payout = Payout(
+        uuid4(), uuid4(), original_iban, Money(500, "IRT"),
+        PayoutPurpose.OWNER_SETTLEMENT,
+    )
+
+    original_iban = IBAN("IR490000000000000000000000")
+
+    assert payout.recipient_iban.value == "IR840629600000001003242000"
 
 
 def test_payout_processing_completion_and_retry():
