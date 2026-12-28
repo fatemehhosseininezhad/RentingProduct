@@ -31,9 +31,10 @@ class RegisterUserRequest(BaseModel):
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-
+    id: UUID
     first_name: str
     last_name: str
     email: str
     phone_number: str
+    is_active: bool
     created_at: datetime
