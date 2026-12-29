@@ -1,7 +1,8 @@
-import os
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
+
+from rental_marketplace.config.settings import get_settings
 
 
 class LocalFileStorage:
@@ -15,9 +16,7 @@ class LocalFileStorage:
     }
 
     def __init__(self, root: str | Path | None = None):
-        configured_root = root or os.getenv(
-            "ADVERTISEMENT_IMAGE_STORAGE_PATH", "./advertisement_images"
-        )
+        configured_root = root or get_settings().advertisement_image_storage_path
         self.root = Path(configured_root).expanduser().resolve()
         self._created: set[str] = set()
         self._pending_deletes: set[str] = set()
