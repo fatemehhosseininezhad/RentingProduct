@@ -14,9 +14,24 @@ from pydantic import (
     model_validator,
 )
 
+from rental_marketplace.advertisement.application.dto.advertisement_image_data import (
+    AdvertisementImageData,
+)
+from rental_marketplace.advertisement.domain.aggregates.advertisement import Advertisement
+
+
+class AdvertisementImageResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    advertisement_id: UUID
+    file_path: str
+    position: int
+    created_at: datetime
+
 
 class AdvertisementResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
     id: UUID
     owner_id: UUID
@@ -31,6 +46,26 @@ class AdvertisementResponse(BaseModel):
     max_rental_days: int
     status: str
     created_at: datetime
+    images: list[AdvertisementImageResponse] = Field(default_factory=list)
+
+    @classmethod
+    def from_advertisement(
+        cls,
+        advertisement: Advertisement,
+        images: list[AdvertisementImageData] | None = None,
+    ) -> "AdvertisementResponse":
+        return cls(
+            id=advertisement.id,
+            owner_id=advertisement.owner_id,
+            title=advertisement.title,
+            description=advertisement.description,
+            daily_price_amount=advertisement.daily_price.amount,
+            daily_price_currency=advertisement.daily_price.currency,
+            max_rental_days=advertisement.max_rental_days,
+            status=advertisement.status.value,
+            created_at=advertisement.created_at,
+            images=images or [],
+        )
 
 
 class AdvertisementCreateRequest(BaseModel):

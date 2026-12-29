@@ -8,8 +8,14 @@ from rental_marketplace.composition_root import Application, application_scope
 from rental_marketplace.advertisement.application.use_cases.browse_advertisements import (
     BrowseAdvertisements,
 )
+from rental_marketplace.advertisement.application.use_cases.delete_advertisement_image import (
+    DeleteAdvertisementImage,
+)
 from rental_marketplace.advertisement.application.use_cases.get_advertisement import (
     GetAdvertisement,
+)
+from rental_marketplace.advertisement.application.use_cases.get_advertisement_images import (
+    GetAdvertisementImages,
 )
 from rental_marketplace.advertisement.application.use_cases.create_advertisement import (
     CreateAdvertisement,
@@ -22,6 +28,9 @@ from rental_marketplace.advertisement.application.use_cases.set_advertisement_av
 )
 from rental_marketplace.advertisement.application.use_cases.get_user_advertisements import (
     GetUserAdvertisements,
+)
+from rental_marketplace.advertisement.application.use_cases.upload_advertisement_images import (
+    UploadAdvertisementImages,
 )
 from rental_marketplace.identity.application.use_cases.register_user import RegisterUser
 from rental_marketplace.identity.application.use_cases.login_user import LoginUser
@@ -53,6 +62,24 @@ def get_advertisement(
     application: Annotated[Application, Depends(get_application)],
 ) -> GetAdvertisement:
     return application.get_advertisement
+
+
+def get_advertisement_images(
+    application: Annotated[Application, Depends(get_application)],
+) -> GetAdvertisementImages:
+    return application.get_advertisement_images
+
+
+def get_upload_advertisement_images(
+    application: Annotated[Application, Depends(get_application)],
+) -> UploadAdvertisementImages:
+    return application.upload_advertisement_images
+
+
+def get_delete_advertisement_image(
+    application: Annotated[Application, Depends(get_application)],
+) -> DeleteAdvertisementImage:
+    return application.delete_advertisement_image
 
 
 def get_user_advertisements(

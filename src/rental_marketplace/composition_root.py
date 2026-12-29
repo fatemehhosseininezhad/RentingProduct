@@ -7,11 +7,16 @@ from sqlalchemy.orm import Session
 
 from rental_marketplace.advertisement.application.use_cases.browse_advertisements import BrowseAdvertisements
 from rental_marketplace.advertisement.application.use_cases.create_advertisement import CreateAdvertisement
+from rental_marketplace.advertisement.application.use_cases.delete_advertisement_image import DeleteAdvertisementImage
 from rental_marketplace.advertisement.application.use_cases.get_advertisement import GetAdvertisement
+from rental_marketplace.advertisement.application.use_cases.get_advertisement_images import GetAdvertisementImages
 from rental_marketplace.advertisement.application.use_cases.get_user_advertisements import GetUserAdvertisements
 from rental_marketplace.advertisement.application.use_cases.set_advertisement_availability import SetAdvertisementAvailability
+from rental_marketplace.advertisement.application.use_cases.upload_advertisement_images import UploadAdvertisementImages
 from rental_marketplace.advertisement.application.use_cases.update_advertisement import UpdateAdvertisement
 from rental_marketplace.advertisement.infrastructure.repositories.sqlalchemy_advertisement_repository import SQLAlchemyAdvertisementRepository
+from rental_marketplace.advertisement.infrastructure.repositories.sqlalchemy_advertisement_image_repository import SQLAlchemyAdvertisementImageRepository
+from rental_marketplace.advertisement.infrastructure.file_storage.local_file_storage import LocalFileStorage
 from rental_marketplace.identity.application.ports.user_repository import UserRepository
 from rental_marketplace.identity.application.ports.access_token_service import AccessTokenService
 from rental_marketplace.identity.application.ports.password_hasher import PasswordHasher
@@ -22,6 +27,7 @@ from rental_marketplace.identity.application.use_cases.register_user import Regi
 from rental_marketplace.identity.infrastructure.repositories.sqlalchemy_user_repository import SQLAlchemyUserRepository
 from rental_marketplace.identity.infrastructure.security.argon2_password_hasher import Argon2PasswordHasher
 from rental_marketplace.identity.infrastructure.security.jwt_access_token_service import JWTAccessTokenService
+from rental_marketplace.advertisement.application.ports.file_storage import FileStorage
 from rental_marketplace.payment.application.use_cases.confirm_payment import ConfirmPayment
 from rental_marketplace.payment.application.use_cases.create_payment import CreatePayment
 from rental_marketplace.payment.infrastructure.readers.sqlalchemy_rental_reader import SQLAlchemyRentalReader
@@ -89,6 +95,9 @@ class Application:
     process_payout: ProcessPayout
     login_user: LoginUser
     authenticate_user: AuthenticateUser
+    get_advertisement_images: GetAdvertisementImages
+    upload_advertisement_images: UploadAdvertisementImages
+    delete_advertisement_image: DeleteAdvertisementImage
 
 
 def build_application(
@@ -96,9 +105,12 @@ def build_application(
     bank_transfer: BankTransfer | None = None,
     password_hasher: PasswordHasher | None = None,
     access_token_service: AccessTokenService | None = None,
+    file_storage: FileStorage | None = None,
 ) -> Application:
     event_bus = InMemoryEventBus()
     advertisements = SQLAlchemyAdvertisementRepository(session)
+    advertisement_images = SQLAlchemyAdvertisementImageRepository(session)
+    file_storage = file_storage or LocalFileStorage()
     users = SQLAlchemyUserRepository(session)
     rentals = SQLAlchemyRentalRepository(session)
     reservation_locks = SQLAlchemyReservationLockRepository(session)
@@ -143,6 +155,13 @@ def build_application(
         ),
         login_user=LoginUser(users, password_hasher, access_token_service),
         authenticate_user=AuthenticateUser(users, access_token_service),
+        get_advertisement_images=GetAdvertisementImages(advertisement_images),
+        upload_advertisement_images=UploadAdvertisementImages(
+            advertisements, advertisement_images, file_storage
+        ),
+        delete_advertisement_image=DeleteAdvertisementImage(
+            advertisements, advertisement_images, file_storage
+        ),
     )
 
 

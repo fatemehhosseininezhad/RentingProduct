@@ -12,8 +12,12 @@ from rental_marketplace.identity.domain.aggregates.user import User
 from rental_marketplace.advertisement.application.use_cases.get_user_advertisements import (
     GetUserAdvertisements,
 )
+from rental_marketplace.advertisement.application.use_cases.get_advertisement_images import (
+    GetAdvertisementImages,
+)
 from rental_marketplace.presentation.api.dependencies import (
     get_current_user,
+    get_advertisement_images,
     get_register_user,
     get_user_advertisements,
 )
@@ -37,8 +41,14 @@ def get_my_advertisements(
     use_case: Annotated[
         GetUserAdvertisements, Depends(get_user_advertisements)
     ],
+    images_use_case: Annotated[GetAdvertisementImages, Depends(get_advertisement_images)],
 ) -> list[AdvertisementResponse]:
-    return use_case.execute(current_user.id)
+    advertisements = use_case.execute(current_user.id)
+    images = images_use_case.execute([advertisement.id for advertisement in advertisements])
+    return [
+        AdvertisementResponse.from_advertisement(advertisement, images.get(advertisement.id))
+        for advertisement in advertisements
+    ]
 
 
 @router.post("", response_model=UserResponse, status_code=status.HTTP_201_CREATED)

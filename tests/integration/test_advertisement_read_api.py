@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import base64
 from uuid import UUID, uuid4
 
 import pytest
@@ -8,6 +9,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from rental_marketplace.composition_root import build_application
+from rental_marketplace.advertisement.infrastructure.file_storage.local_file_storage import LocalFileStorage
 from rental_marketplace.presentation.api.dependencies import get_application
 from rental_marketplace.presentation.api.main import app
 from rental_marketplace.shared.domain.value_objects.money import Money
@@ -15,7 +17,7 @@ from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.base import
 
 
 @pytest.fixture
-def advertisement_api(monkeypatch):
+def advertisement_api(monkeypatch, tmp_path):
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -24,7 +26,7 @@ def advertisement_api(monkeypatch):
     Base.metadata.create_all(bind=engine)
     factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     session = factory()
-    application = build_application(session)
+    application = build_application(session, file_storage=LocalFileStorage(tmp_path))
 
     def override_application():
         try:
@@ -94,6 +96,21 @@ def advertisement_payload(**overrides):
     return payload
 
 
+def png_image() -> bytes:
+    return base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/r9sAAAAASUVORK5CYII="
+    )
+
+
+def upload_images(client, advertisement_id, headers, count=1, content=None, content_type="image/png"):
+    content = png_image() if content is None else content
+    return client.post(
+        f"/api/v1/advertisements/{advertisement_id}/images",
+        headers=headers,
+        files=[("files", (f"image-{index}.png", content, content_type)) for index in range(count)],
+    )
+
+
 def test_list_returns_active_advertisements_with_flat_price_and_status(advertisement_api):
     client, application = advertisement_api
     active = create_advertisement(application, "Active camera")
@@ -118,6 +135,7 @@ def test_list_returns_active_advertisements_with_flat_price_and_status(advertise
         "daily_price_currency": "IRT",
         "max_rental_days": 7,
         "status": "active",
+        "images": [],
     }
     assert response_created_at.replace(tzinfo=timezone.utc) == active.created_at
 
@@ -382,3 +400,146 @@ def test_current_user_advertisements_returns_empty_and_requires_auth(
     assert authenticated.status_code == 200
     assert authenticated.json() == []
     assert unauthenticated.status_code == 401
+
+
+def test_upload_multiple_images_and_include_image_metadata_in_advertisement_response(
+    advertisement_api,
+):
+    client, _ = advertisement_api
+    _, headers = authenticate(client, "owner@example.com", "09123456781", "1234567891")
+    created = client.post(
+        "/api/v1/advertisements", json=advertisement_payload(), headers=headers
+    ).json()
+
+    response = upload_images(client, created["id"], headers, count=2)
+
+    assert response.status_code == 201
+    images = response.json()["images"]
+    assert len(images) == 2
+    assert [image["position"] for image in images] == [0, 1]
+    assert all(image["advertisement_id"] == created["id"] for image in images)
+    assert client.get(f"/api/v1/advertisements/{created['id']}").json()["images"] == images
+
+
+@pytest.mark.parametrize(
+    ("content", "content_type", "extension"),
+    [
+        (b"\xff\xd8\xffimage", "image/jpeg", ".jpg"),
+        (png_image(), "image/png", ".png"),
+        (b"RIFF\x00\x00\x00\x00WEBPdata", "image/webp", ".webp"),
+    ],
+)
+def test_upload_accepts_supported_image_formats(
+    advertisement_api, content, content_type, extension
+):
+    client, _ = advertisement_api
+    _, headers = authenticate(client, "owner@example.com", "09123456781", "1234567891")
+    created = client.post(
+        "/api/v1/advertisements", json=advertisement_payload(), headers=headers
+    ).json()
+
+    response = upload_images(
+        client, created["id"], headers, content=content, content_type=content_type
+    )
+
+    assert response.status_code == 201
+    assert response.json()["images"][0]["file_path"].endswith(extension)
+
+
+def test_image_upload_rejects_excess_count_unsupported_type_and_oversized_file(
+    advertisement_api,
+):
+    client, _ = advertisement_api
+    _, headers = authenticate(client, "owner@example.com", "09123456781", "1234567891")
+    created = client.post(
+        "/api/v1/advertisements", json=advertisement_payload(), headers=headers
+    ).json()
+
+    too_many = upload_images(client, created["id"], headers, count=6)
+    unsupported = upload_images(
+        client, created["id"], headers, content=b"GIF89a", content_type="image/gif"
+    )
+    oversized = upload_images(
+        client,
+        created["id"],
+        headers,
+        content=b"\x89PNG\r\n\x1a\n" + b"0" * (5 * 1024 * 1024),
+    )
+
+    assert too_many.status_code == 422
+    assert unsupported.status_code == 415
+    assert oversized.status_code == 413
+
+
+def test_only_advertisement_owner_can_upload_or_delete_images(advertisement_api):
+    client, _ = advertisement_api
+    _, owner_headers = authenticate(
+        client, "owner@example.com", "09123456781", "1234567891"
+    )
+    created = client.post(
+        "/api/v1/advertisements", json=advertisement_payload(), headers=owner_headers
+    ).json()
+    image = upload_images(client, created["id"], owner_headers).json()["images"][0]
+    _, other_headers = authenticate(
+        client, "other@example.com", "09123456782", "0000000019"
+    )
+
+    upload = upload_images(client, created["id"], other_headers)
+    deletion = client.delete(
+        f"/api/v1/advertisements/{created['id']}/images/{image['id']}",
+        headers=other_headers,
+    )
+
+    assert upload.status_code == 403
+    assert deletion.status_code == 403
+
+
+def test_delete_removes_image_metadata_and_physical_file(advertisement_api, tmp_path):
+    client, application = advertisement_api
+    _, headers = authenticate(client, "owner@example.com", "09123456781", "1234567891")
+    created = client.post(
+        "/api/v1/advertisements", json=advertisement_payload(), headers=headers
+    ).json()
+    image = upload_images(client, created["id"], headers).json()["images"][0]
+    stored_file = tmp_path / image["file_path"]
+    assert stored_file.exists()
+
+    response = client.delete(
+        f"/api/v1/advertisements/{created['id']}/images/{image['id']}",
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["images"] == []
+    assert not stored_file.exists()
+    assert application.get_advertisement_images.execute([UUID(created["id"])]) == {}
+
+
+def test_storage_failure_cleans_prior_files_and_leaves_no_image_records(advertisement_api, tmp_path):
+    client, application = advertisement_api
+    _, headers = authenticate(client, "owner@example.com", "09123456781", "1234567891")
+    created = client.post(
+        "/api/v1/advertisements", json=advertisement_payload(), headers=headers
+    ).json()
+    original_storage = application.upload_advertisement_images.file_storage
+
+    class FailingStorage:
+        def __init__(self):
+            self.stores = 0
+
+        def store(self, content, extension):
+            self.stores += 1
+            if self.stores == 2:
+                raise OSError("storage unavailable")
+            return original_storage.store(content, extension)
+
+        def delete(self, file_path):
+            original_storage.delete(file_path)
+
+    application.upload_advertisement_images.file_storage = FailingStorage()
+
+    response = upload_images(client, created["id"], headers, count=2)
+
+    assert response.status_code == 500
+    assert list(tmp_path.iterdir()) == []
+    assert application.get_advertisement_images.execute([UUID(created["id"])]) == {}

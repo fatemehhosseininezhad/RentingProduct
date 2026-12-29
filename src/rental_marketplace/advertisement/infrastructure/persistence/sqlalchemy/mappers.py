@@ -1,6 +1,12 @@
 from rental_marketplace.advertisement.domain.aggregates.advertisement import Advertisement
+from rental_marketplace.advertisement.application.dto.advertisement_image_data import (
+    AdvertisementImageData,
+)
 from rental_marketplace.advertisement.domain.enums.advertisement_status import AdvertisementStatus
-from rental_marketplace.advertisement.infrastructure.persistence.sqlalchemy.models import AdvertisementModel
+from rental_marketplace.advertisement.infrastructure.persistence.sqlalchemy.models import (
+    AdvertisementImageModel,
+    AdvertisementModel,
+)
 from rental_marketplace.shared.domain.value_objects.money import Money
 
 
@@ -31,3 +37,25 @@ class AdvertisementMapper:
         advertisement._status = AdvertisementStatus(model.status)
         advertisement._created_at = model.created_at
         return advertisement
+
+
+class AdvertisementImageMapper:
+    @staticmethod
+    def to_model(image: AdvertisementImageData) -> AdvertisementImageModel:
+        return AdvertisementImageModel(
+            id=image.id,
+            advertisement_id=image.advertisement_id,
+            file_path=image.file_path,
+            position=image.position,
+            created_at=image.created_at,
+        )
+
+    @staticmethod
+    def to_data(model: AdvertisementImageModel) -> AdvertisementImageData:
+        return AdvertisementImageData(
+            model.id,
+            model.advertisement_id,
+            model.file_path,
+            model.position,
+            model.created_at,
+        )
