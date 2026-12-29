@@ -8,6 +8,7 @@ from rental_marketplace.presentation.api.routers.advertisements import (
 )
 from rental_marketplace.presentation.api.routers.auth import router as auth_router
 from rental_marketplace.presentation.api.routers.users import router as users_router
+from rental_marketplace.presentation.api.routers.rentals import router as rentals_router
 from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.database import (
     initialize_database,
 )
@@ -23,6 +24,7 @@ app = FastAPI(title="RentingProduct API", version="1.0.0", lifespan=lifespan)
 app.include_router(users_router)
 app.include_router(advertisements_router)
 app.include_router(auth_router)
+app.include_router(rentals_router)
 
 
 @app.exception_handler(Exception)

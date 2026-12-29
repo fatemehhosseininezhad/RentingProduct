@@ -37,6 +37,7 @@ from rental_marketplace.identity.application.use_cases.login_user import LoginUs
 from rental_marketplace.identity.application.use_cases.authenticate_user import AuthenticateUser
 from rental_marketplace.identity.application.exceptions import InvalidAccessToken
 from rental_marketplace.identity.domain.aggregates.user import User
+from rental_marketplace.rental.application.use_cases.request_rental import RequestRental
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -104,6 +105,12 @@ def get_set_advertisement_availability(
     application: Annotated[Application, Depends(get_application)],
 ) -> SetAdvertisementAvailability:
     return application.set_advertisement_availability
+
+
+def get_request_rental(
+    application: Annotated[Application, Depends(get_application)],
+) -> RequestRental:
+    return application.request_rental
 
 
 def get_login_user(
