@@ -40,16 +40,12 @@ class UploadAdvertisementImages:
         owner_id: UUID,
         uploads: list[ImageUpload],
     ) -> Advertisement:
-        advertisement = self.advertisements.get_by_id(advertisement_id)
-        if advertisement is None:
-            raise LookupError("Advertisement not found.")
-        if advertisement.owner_id != owner_id:
-            raise AdvertisementOwnershipRequired("Only the owner can manage advertisement images.")
+        advertisement = self._get_owned_advertisement(advertisement_id, owner_id)
         if not uploads:
             raise ValueError("At least one image is required.")
+        advertisement.ensure_image_capacity(len(uploads))
 
         formats = [self._validate_upload(upload) for upload in uploads]
-        advertisement.ensure_image_capacity(len(uploads))
         saved_paths: list[str] = []
         try:
             for upload, extension in zip(uploads, formats):
@@ -59,8 +55,22 @@ class UploadAdvertisementImages:
             self.advertisements.update(advertisement)
         except Exception:
             for file_path in reversed(saved_paths):
-                self.file_storage.delete(file_path)
+                self.file_storage.discard(file_path)
             raise
+        return advertisement
+
+    def validate_request(self, advertisement_id: UUID, owner_id: UUID, count: int) -> None:
+        advertisement = self._get_owned_advertisement(advertisement_id, owner_id)
+        advertisement.ensure_image_capacity(count)
+
+    def _get_owned_advertisement(self, advertisement_id: UUID, owner_id: UUID) -> Advertisement:
+        advertisement = self.advertisements.get_by_id(advertisement_id)
+        if advertisement is None:
+            raise LookupError("Advertisement not found.")
+        if advertisement.owner_id != owner_id:
+            raise AdvertisementOwnershipRequired(
+                "Only the owner can manage advertisement images."
+            )
         return advertisement
 
     @staticmethod

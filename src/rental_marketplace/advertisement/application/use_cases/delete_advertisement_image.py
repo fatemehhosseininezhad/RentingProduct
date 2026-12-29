@@ -40,5 +40,5 @@ class DeleteAdvertisementImage:
             raise AdvertisementImageNotFound("Advertisement image not found.") from error
 
         self.advertisements.update(advertisement)
-        self.file_storage.delete(image.storage_key)
+        self.file_storage.schedule_delete(image.storage_key)
         return advertisement

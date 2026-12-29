@@ -9,6 +9,7 @@ from rental_marketplace.advertisement.application.use_cases.browse_advertisement
 from rental_marketplace.advertisement.application.use_cases.create_advertisement import CreateAdvertisement
 from rental_marketplace.advertisement.application.use_cases.delete_advertisement_image import DeleteAdvertisementImage
 from rental_marketplace.advertisement.application.use_cases.get_advertisement import GetAdvertisement
+from rental_marketplace.advertisement.application.use_cases.get_advertisement_image import GetAdvertisementImage
 from rental_marketplace.advertisement.application.use_cases.get_user_advertisements import GetUserAdvertisements
 from rental_marketplace.advertisement.application.use_cases.set_advertisement_availability import SetAdvertisementAvailability
 from rental_marketplace.advertisement.application.use_cases.upload_advertisement_images import UploadAdvertisementImages
@@ -95,6 +96,8 @@ class Application:
     authenticate_user: AuthenticateUser
     upload_advertisement_images: UploadAdvertisementImages
     delete_advertisement_image: DeleteAdvertisementImage
+    get_advertisement_image: GetAdvertisementImage
+    file_storage: FileStorage
 
 
 def build_application(
@@ -106,7 +109,7 @@ def build_application(
 ) -> Application:
     event_bus = InMemoryEventBus()
     advertisements = SQLAlchemyAdvertisementRepository(session)
-    file_storage = file_storage or LocalFileStorage()
+    file_storage = file_storage or _get_local_file_storage()
     users = SQLAlchemyUserRepository(session)
     rentals = SQLAlchemyRentalRepository(session)
     reservation_locks = SQLAlchemyReservationLockRepository(session)
@@ -157,18 +160,29 @@ def build_application(
         delete_advertisement_image=DeleteAdvertisementImage(
             advertisements, file_storage
         ),
+        get_advertisement_image=GetAdvertisementImage(advertisements, file_storage),
+        file_storage=file_storage,
     )
+
+
+def _get_local_file_storage() -> LocalFileStorage:
+    return LocalFileStorage()
 
 
 @contextmanager
 def application_scope(bank_transfer: BankTransfer | None = None) -> Iterator[Application]:
     session = create_session()
+    application = None
     try:
         application = build_application(session, bank_transfer)
         yield application
         session.commit()
     except Exception:
         session.rollback()
+        if application is not None:
+            application.file_storage.rollback()
         raise
+    else:
+        application.file_storage.commit()
     finally:
         session.close()

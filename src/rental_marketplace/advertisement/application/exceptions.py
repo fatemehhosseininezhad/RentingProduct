@@ -14,5 +14,9 @@ class AdvertisementImageNotFound(AdvertisementImageError):
     pass
 
 
+class AdvertisementImageFileNotFound(AdvertisementImageError):
+    pass
+
+
 class AdvertisementOwnershipRequired(PermissionError):
     pass

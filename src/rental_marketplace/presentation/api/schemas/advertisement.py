@@ -22,7 +22,7 @@ class AdvertisementImageResponse(BaseModel):
 
     id: UUID
     advertisement_id: UUID
-    file_path: str
+    image_url: str
     position: int
     created_at: datetime
 
@@ -64,7 +64,9 @@ class AdvertisementResponse(BaseModel):
                 AdvertisementImageResponse(
                     id=image.id,
                     advertisement_id=image.advertisement_id,
-                    file_path=image.storage_key,
+                    image_url=(
+                        f"/api/v1/advertisements/{advertisement.id}/images/{image.id}"
+                    ),
                     position=image.position,
                     created_at=image.created_at,
                 )

@@ -14,6 +14,9 @@ from rental_marketplace.advertisement.application.use_cases.delete_advertisement
 from rental_marketplace.advertisement.application.use_cases.get_advertisement import (
     GetAdvertisement,
 )
+from rental_marketplace.advertisement.application.use_cases.get_advertisement_image import (
+    GetAdvertisementImage,
+)
 from rental_marketplace.advertisement.application.use_cases.create_advertisement import (
     CreateAdvertisement,
 )
@@ -59,6 +62,12 @@ def get_advertisement(
     application: Annotated[Application, Depends(get_application)],
 ) -> GetAdvertisement:
     return application.get_advertisement
+
+
+def get_advertisement_image(
+    application: Annotated[Application, Depends(get_application)],
+) -> GetAdvertisementImage:
+    return application.get_advertisement_image
 
 
 def get_upload_advertisement_images(

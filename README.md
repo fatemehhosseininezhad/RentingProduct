@@ -21,6 +21,9 @@ Install dependencies with `pip install -r requirements.txt` and run the API with
 `uvicorn rental_marketplace.presentation.api.main:app --app-dir src`. Startup
 initializes missing tables using `DATABASE_URL`.
 
+Advertisement image files use local storage in `./advertisement_images` by
+default. Set `ADVERTISEMENT_IMAGE_STORAGE_PATH` to choose another directory.
+
 Run the test suite with `pip install -r requirements-dev.txt` followed by
 `python -m pytest -q`.
 

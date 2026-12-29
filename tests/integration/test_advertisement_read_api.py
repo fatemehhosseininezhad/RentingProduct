@@ -1,8 +1,11 @@
 from datetime import datetime, timezone
 import base64
+import asyncio
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -12,6 +15,9 @@ from rental_marketplace.composition_root import build_application
 from rental_marketplace.advertisement.infrastructure.file_storage.local_file_storage import LocalFileStorage
 from rental_marketplace.presentation.api.dependencies import get_application
 from rental_marketplace.presentation.api.main import app
+from rental_marketplace.presentation.api.routers.advertisements import (
+    upload_advertisement_images,
+)
 from rental_marketplace.shared.domain.value_objects.money import Money
 from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.base import Base
 
@@ -34,7 +40,10 @@ def advertisement_api(monkeypatch, tmp_path):
             session.commit()
         except Exception:
             session.rollback()
+            application.file_storage.rollback()
             raise
+        else:
+            application.file_storage.commit()
 
     monkeypatch.setattr(
         "rental_marketplace.presentation.api.main.initialize_database", lambda: None
@@ -418,19 +427,20 @@ def test_upload_multiple_images_and_include_image_metadata_in_advertisement_resp
     assert len(images) == 2
     assert [image["position"] for image in images] == [0, 1]
     assert all(image["advertisement_id"] == created["id"] for image in images)
+    assert all("image_url" in image and "file_path" not in image for image in images)
     assert client.get(f"/api/v1/advertisements/{created['id']}").json()["images"] == images
 
 
 @pytest.mark.parametrize(
-    ("content", "content_type", "extension"),
+    ("content", "content_type"),
     [
-        (b"\xff\xd8\xffimage", "image/jpeg", ".jpg"),
-        (png_image(), "image/png", ".png"),
-        (b"RIFF\x00\x00\x00\x00WEBPdata", "image/webp", ".webp"),
+        (b"\xff\xd8\xffimage", "image/jpeg"),
+        (png_image(), "image/png"),
+        (b"RIFF\x00\x00\x00\x00WEBPdata", "image/webp"),
     ],
 )
 def test_upload_accepts_supported_image_formats(
-    advertisement_api, content, content_type, extension
+    advertisement_api, content, content_type
 ):
     client, _ = advertisement_api
     _, headers = authenticate(client, "owner@example.com", "09123456781", "1234567891")
@@ -443,13 +453,18 @@ def test_upload_accepts_supported_image_formats(
     )
 
     assert response.status_code == 201
-    assert response.json()["images"][0]["file_path"].endswith(extension)
+    image = response.json()["images"][0]
+    retrieved = client.get(image["image_url"])
+    assert retrieved.status_code == 200
+    assert retrieved.content == content
+    assert retrieved.headers["content-type"] == content_type
+    assert "file_path" not in image
 
 
 def test_image_upload_rejects_excess_count_unsupported_type_and_oversized_file(
     advertisement_api,
 ):
-    client, _ = advertisement_api
+    client, application = advertisement_api
     _, headers = authenticate(client, "owner@example.com", "09123456781", "1234567891")
     created = client.post(
         "/api/v1/advertisements", json=advertisement_payload(), headers=headers
@@ -469,6 +484,66 @@ def test_image_upload_rejects_excess_count_unsupported_type_and_oversized_file(
     assert too_many.status_code == 422
     assert unsupported.status_code == 415
     assert oversized.status_code == 413
+    assert list(application.file_storage.root.iterdir()) == []
+
+
+def test_upload_preflight_rejects_count_and_owner_before_reading_files(advertisement_api):
+    _, application = advertisement_api
+    owner_id = uuid4()
+    advertisement = application.create_advertisement.execute(
+        owner_id, "Camera", "Lens kit", Money(1200, "IRT"), 7
+    )
+
+    class UnreadFile:
+        content_type = "image/png"
+
+        def __init__(self):
+            self.read_calls = 0
+
+        async def read(self, size):
+            self.read_calls += 1
+            return png_image()
+
+    too_many_files = [UnreadFile() for _ in range(6)]
+    with pytest.raises(HTTPException) as count_error:
+        asyncio.run(
+            upload_advertisement_images(
+                advertisement.id,
+                too_many_files,
+                SimpleNamespace(id=owner_id),
+                application.upload_advertisement_images,
+            )
+        )
+    unauthorized_file = UnreadFile()
+    with pytest.raises(HTTPException) as owner_error:
+        asyncio.run(
+            upload_advertisement_images(
+                advertisement.id,
+                [unauthorized_file],
+                SimpleNamespace(id=uuid4()),
+                application.upload_advertisement_images,
+            )
+        )
+
+    assert count_error.value.status_code == 422
+    assert owner_error.value.status_code == 403
+    assert all(file.read_calls == 0 for file in too_many_files)
+    assert unauthorized_file.read_calls == 0
+
+
+def test_upload_preflight_counts_images_already_attached(advertisement_api):
+    client, application = advertisement_api
+    _, headers = authenticate(client, "owner@example.com", "09123456781", "1234567891")
+    created = client.post(
+        "/api/v1/advertisements", json=advertisement_payload(), headers=headers
+    ).json()
+
+    accepted = upload_images(client, created["id"], headers, count=5)
+    rejected = upload_images(client, created["id"], headers)
+
+    assert accepted.status_code == 201
+    assert rejected.status_code == 422
+    assert len(application.get_advertisement.execute(UUID(created["id"])).images) == 5
 
 
 def test_only_advertisement_owner_can_upload_or_delete_images(advertisement_api):
@@ -494,15 +569,15 @@ def test_only_advertisement_owner_can_upload_or_delete_images(advertisement_api)
     assert deletion.status_code == 403
 
 
-def test_delete_removes_image_metadata_and_physical_file(advertisement_api, tmp_path):
+def test_delete_removes_image_metadata_and_physical_file(advertisement_api):
     client, application = advertisement_api
     _, headers = authenticate(client, "owner@example.com", "09123456781", "1234567891")
     created = client.post(
         "/api/v1/advertisements", json=advertisement_payload(), headers=headers
     ).json()
     image = upload_images(client, created["id"], headers).json()["images"][0]
-    stored_file = tmp_path / image["file_path"]
-    assert stored_file.exists()
+    storage_key = application.get_advertisement.execute(UUID(created["id"])).images[0].storage_key
+    assert application.file_storage.read(storage_key)[0] == png_image()
 
     response = client.delete(
         f"/api/v1/advertisements/{created['id']}/images/{image['id']}",
@@ -511,8 +586,29 @@ def test_delete_removes_image_metadata_and_physical_file(advertisement_api, tmp_
 
     assert response.status_code == 200
     assert response.json()["images"] == []
-    assert not stored_file.exists()
+    with pytest.raises(FileNotFoundError):
+        application.file_storage.read(storage_key)
     assert application.get_advertisement.execute(UUID(created["id"])).images == ()
+
+
+def test_missing_image_metadata_and_file_return_404(advertisement_api):
+    client, application = advertisement_api
+    owner_id, headers = authenticate(
+        client, "owner@example.com", "09123456781", "1234567891"
+    )
+    created = client.post(
+        "/api/v1/advertisements", json=advertisement_payload(), headers=headers
+    ).json()
+    missing_metadata = client.get(
+        f"/api/v1/advertisements/{created['id']}/images/{uuid4()}"
+    )
+    image = upload_images(client, created["id"], headers).json()["images"][0]
+    storage_key = application.get_advertisement.execute(UUID(created["id"])).images[0].storage_key
+    application.file_storage.discard(storage_key)
+    missing_file = client.get(image["image_url"])
+
+    assert missing_metadata.status_code == 404
+    assert missing_file.status_code == 404
 
 
 def test_storage_failure_cleans_prior_files_and_leaves_no_image_records(advertisement_api, tmp_path):
@@ -533,12 +629,42 @@ def test_storage_failure_cleans_prior_files_and_leaves_no_image_records(advertis
                 raise OSError("storage unavailable")
             return original_storage.store(content, extension)
 
-        def delete(self, file_path):
-            original_storage.delete(file_path)
+        def discard(self, file_path):
+            original_storage.discard(file_path)
+
+        def schedule_delete(self, file_path):
+            original_storage.schedule_delete(file_path)
+
+        def read(self, file_path):
+            return original_storage.read(file_path)
+
+        def commit(self):
+            original_storage.commit()
+
+        def rollback(self):
+            original_storage.rollback()
 
     application.upload_advertisement_images.file_storage = FailingStorage()
 
     response = upload_images(client, created["id"], headers, count=2)
+
+    assert response.status_code == 500
+    assert list(tmp_path.iterdir()) == []
+    assert application.get_advertisement.execute(UUID(created["id"])).images == ()
+
+
+def test_repository_failure_cleans_new_upload_files(advertisement_api, tmp_path):
+    client, application = advertisement_api
+    _, headers = authenticate(client, "owner@example.com", "09123456781", "1234567891")
+    created = client.post(
+        "/api/v1/advertisements", json=advertisement_payload(), headers=headers
+    ).json()
+
+    def fail_update(advertisement):
+        raise RuntimeError("database write failed")
+
+    application.upload_advertisement_images.advertisements.update = fail_update
+    response = upload_images(client, created["id"], headers)
 
     assert response.status_code == 500
     assert list(tmp_path.iterdir()) == []

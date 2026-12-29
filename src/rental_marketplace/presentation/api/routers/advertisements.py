@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 
 from rental_marketplace.advertisement.application.use_cases.browse_advertisements import (
     BrowseAdvertisements,
@@ -11,6 +11,7 @@ from rental_marketplace.advertisement.application.use_cases.create_advertisement
 )
 from rental_marketplace.advertisement.application.dto.image_upload import ImageUpload
 from rental_marketplace.advertisement.application.exceptions import (
+    AdvertisementImageFileNotFound,
     AdvertisementImageNotFound,
     AdvertisementImageTooLarge,
     AdvertisementOwnershipRequired,
@@ -21,6 +22,9 @@ from rental_marketplace.advertisement.application.use_cases.delete_advertisement
 )
 from rental_marketplace.advertisement.application.use_cases.get_advertisement import (
     GetAdvertisement,
+)
+from rental_marketplace.advertisement.application.use_cases.get_advertisement_image import (
+    GetAdvertisementImage,
 )
 from rental_marketplace.advertisement.application.use_cases.set_advertisement_availability import (
     SetAdvertisementAvailability,
@@ -35,6 +39,7 @@ from rental_marketplace.advertisement.application.use_cases.upload_advertisement
 from rental_marketplace.identity.domain.aggregates.user import User
 from rental_marketplace.presentation.api.dependencies import (
     get_advertisement,
+    get_advertisement_image,
     get_browse_advertisements,
     get_create_advertisement,
     get_current_user,
@@ -192,11 +197,15 @@ async def upload_advertisement_images(
     current_user: Annotated[User, Depends(get_current_user)],
     use_case: Annotated[UploadAdvertisementImages, Depends(get_upload_advertisement_images)],
 ) -> AdvertisementResponse:
-    uploads = [
-        ImageUpload(await file.read(MAX_IMAGE_FILE_SIZE_BYTES + 1), file.content_type or "")
-        for file in files
-    ]
     try:
+        use_case.validate_request(advertisement_id, current_user.id, len(files))
+        uploads = [
+            ImageUpload(
+                await file.read(MAX_IMAGE_FILE_SIZE_BYTES + 1),
+                file.content_type or "",
+            )
+            for file in files
+        ]
         advertisement = use_case.execute(advertisement_id, current_user.id, uploads)
         return AdvertisementResponse.from_advertisement(advertisement)
     except LookupError as error:
@@ -209,6 +218,21 @@ async def upload_advertisement_images(
         raise HTTPException(status_code=415, detail=str(error)) from error
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@router.get("/{advertisement_id}/images/{image_id}")
+def get_advertisement_image_bytes(
+    advertisement_id: UUID,
+    image_id: UUID,
+    use_case: Annotated[GetAdvertisementImage, Depends(get_advertisement_image)],
+) -> Response:
+    try:
+        image = use_case.execute(advertisement_id, image_id)
+    except LookupError as error:
+        raise HTTPException(status_code=404, detail="Advertisement not found.") from error
+    except (AdvertisementImageNotFound, AdvertisementImageFileNotFound) as error:
+        raise HTTPException(status_code=404, detail="Advertisement image not found.") from error
+    return Response(content=image.content, media_type=image.content_type)
 
 
 @router.delete(
