@@ -1,6 +1,6 @@
 import pytest
 
-from rental_marketplace.advertisement.policies.advertisement_policy import AdvertisementPolicy
+from rental_marketplace.advertisement.domain.policies.advertisement_policy import AdvertisementPolicy
 
 
 @pytest.mark.parametrize("max_images", [0, -1])

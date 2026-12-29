@@ -2,7 +2,7 @@ from uuid import UUID
 
 from rental_marketplace.advertisement.application.ports.advertisement_repository import AdvertisementRepository
 from rental_marketplace.advertisement.domain.aggregates.advertisement import Advertisement
-from rental_marketplace.advertisement.policies.advertisement_policy import AdvertisementPolicy
+from rental_marketplace.advertisement.domain.policies.advertisement_policy import AdvertisementPolicy
 from rental_marketplace.shared.domain.value_objects.money import Money
 
 

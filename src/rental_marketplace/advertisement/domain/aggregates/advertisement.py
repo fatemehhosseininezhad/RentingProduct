@@ -8,7 +8,7 @@ from rental_marketplace.advertisement.domain.entities.advertisement_image import
 from rental_marketplace.advertisement.domain.enums.advertisement_status import (
     AdvertisementStatus,
 )
-from rental_marketplace.advertisement.policies.advertisement_policy import (
+from rental_marketplace.advertisement.domain.policies.advertisement_policy import (
     AdvertisementPolicy,
 )
 

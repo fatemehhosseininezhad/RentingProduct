@@ -11,7 +11,7 @@ from rental_marketplace.advertisement.infrastructure.persistence.sqlalchemy.mapp
     AdvertisementMapper,
 )
 from rental_marketplace.advertisement.infrastructure.persistence.sqlalchemy.models import AdvertisementModel
-from rental_marketplace.advertisement.policies.advertisement_policy import AdvertisementPolicy
+from rental_marketplace.advertisement.domain.policies.advertisement_policy import AdvertisementPolicy
 
 
 class SQLAlchemyAdvertisementRepository(AdvertisementRepository):

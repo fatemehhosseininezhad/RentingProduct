@@ -5,7 +5,7 @@ import pytest
 from rental_marketplace.advertisement.domain.aggregates.advertisement import Advertisement
 from rental_marketplace.advertisement.domain.entities.advertisement_image import AdvertisementImage
 from rental_marketplace.advertisement.domain.enums.advertisement_status import AdvertisementStatus
-from rental_marketplace.advertisement.policies.advertisement_policy import AdvertisementPolicy
+from rental_marketplace.advertisement.domain.policies.advertisement_policy import AdvertisementPolicy
 from rental_marketplace.shared.domain.value_objects.money import Money
 
 

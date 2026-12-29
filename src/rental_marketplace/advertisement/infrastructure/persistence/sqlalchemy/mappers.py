@@ -7,7 +7,7 @@ from rental_marketplace.advertisement.infrastructure.persistence.sqlalchemy.mode
     AdvertisementImageModel,
     AdvertisementModel,
 )
-from rental_marketplace.advertisement.policies.advertisement_policy import AdvertisementPolicy
+from rental_marketplace.advertisement.domain.policies.advertisement_policy import AdvertisementPolicy
 from rental_marketplace.shared.domain.value_objects.money import Money
 
 

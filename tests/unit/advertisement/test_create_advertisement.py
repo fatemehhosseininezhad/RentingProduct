@@ -4,7 +4,7 @@ import pytest
 
 from rental_marketplace.advertisement.application.use_cases.create_advertisement import CreateAdvertisement
 from rental_marketplace.advertisement.domain.enums.advertisement_status import AdvertisementStatus
-from rental_marketplace.advertisement.policies.advertisement_policy import AdvertisementPolicy
+from rental_marketplace.advertisement.domain.policies.advertisement_policy import AdvertisementPolicy
 from rental_marketplace.shared.domain.value_objects.money import Money
 
 
