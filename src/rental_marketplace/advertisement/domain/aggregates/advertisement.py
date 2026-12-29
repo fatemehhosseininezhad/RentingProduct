@@ -2,12 +2,17 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from rental_marketplace.shared.domain.value_objects.money import Money
+from rental_marketplace.advertisement.domain.entities.advertisement_image import (
+    AdvertisementImage,
+)
 from rental_marketplace.advertisement.domain.enums.advertisement_status import (
     AdvertisementStatus,
 )
 
 
 class Advertisement:
+    MAX_IMAGES = 5
+
     def __init__(
         self,
         owner_id: UUID,
@@ -28,6 +33,7 @@ class Advertisement:
         self._max_rental_days = max_rental_days
         self._status = AdvertisementStatus.ACTIVE
         self._created_at = datetime.now(timezone.utc)
+        self._images: list[AdvertisementImage] = []
 
 
     @property
@@ -61,6 +67,43 @@ class Advertisement:
     @property
     def created_at(self) -> datetime:
         return self._created_at
+
+    @property
+    def images(self) -> tuple[AdvertisementImage, ...]:
+        return tuple(self._images)
+
+    def add_image(self, storage_key: str) -> AdvertisementImage:
+        self.ensure_image_capacity(1)
+        image = AdvertisementImage(self._id, storage_key, len(self._images))
+        self._images.append(image)
+        return image
+
+    def ensure_image_capacity(self, count: int) -> None:
+        if not isinstance(count, int) or isinstance(count, bool):
+            raise TypeError("Image count must be an integer.")
+        if count < 0:
+            raise ValueError("Image count cannot be negative.")
+        if len(self._images) + count > self.MAX_IMAGES:
+            raise ValueError(f"An advertisement can have at most {self.MAX_IMAGES} images.")
+
+    def remove_image(self, image_id: UUID) -> AdvertisementImage:
+        for index, image in enumerate(self._images):
+            if image.id == image_id:
+                removed = self._images.pop(index)
+                for position, remaining in enumerate(self._images):
+                    remaining._move_to_position(position)
+                return removed
+        raise ValueError("Advertisement image not found.")
+
+    def _restore_images(self, images: list[AdvertisementImage]) -> None:
+        if len(images) > self.MAX_IMAGES:
+            raise ValueError(f"An advertisement can have at most {self.MAX_IMAGES} images.")
+        if any(image.advertisement_id != self._id for image in images):
+            raise ValueError("Advertisement image belongs to another advertisement.")
+        ordered = sorted(images, key=lambda image: image.position)
+        if [image.position for image in ordered] != list(range(len(ordered))):
+            raise ValueError("Advertisement image positions must be unique and sequential.")
+        self._images = ordered
 
 
     @staticmethod

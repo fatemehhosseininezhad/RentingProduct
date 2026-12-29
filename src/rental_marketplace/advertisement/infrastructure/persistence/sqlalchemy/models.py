@@ -2,7 +2,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint, Uuid
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.base import Base
 
@@ -19,6 +19,11 @@ class AdvertisementModel(Base):
     max_rental_days: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(30), nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    images: Mapped[list["AdvertisementImageModel"]] = relationship(
+        back_populates="advertisement",
+        cascade="all, delete-orphan",
+        order_by="AdvertisementImageModel.position",
+    )
 
 
 class AdvertisementImageModel(Base):
@@ -39,3 +44,4 @@ class AdvertisementImageModel(Base):
     file_path: Mapped[str] = mapped_column(String(255), nullable=False)
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    advertisement: Mapped[AdvertisementModel] = relationship(back_populates="images")

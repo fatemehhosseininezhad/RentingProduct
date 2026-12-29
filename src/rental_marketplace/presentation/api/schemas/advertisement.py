@@ -14,9 +14,6 @@ from pydantic import (
     model_validator,
 )
 
-from rental_marketplace.advertisement.application.dto.advertisement_image_data import (
-    AdvertisementImageData,
-)
 from rental_marketplace.advertisement.domain.aggregates.advertisement import Advertisement
 
 
@@ -52,7 +49,6 @@ class AdvertisementResponse(BaseModel):
     def from_advertisement(
         cls,
         advertisement: Advertisement,
-        images: list[AdvertisementImageData] | None = None,
     ) -> "AdvertisementResponse":
         return cls(
             id=advertisement.id,
@@ -64,7 +60,16 @@ class AdvertisementResponse(BaseModel):
             max_rental_days=advertisement.max_rental_days,
             status=advertisement.status.value,
             created_at=advertisement.created_at,
-            images=images or [],
+            images=[
+                AdvertisementImageResponse(
+                    id=image.id,
+                    advertisement_id=image.advertisement_id,
+                    file_path=image.storage_key,
+                    position=image.position,
+                    created_at=image.created_at,
+                )
+                for image in advertisement.images
+            ],
         )
 
 

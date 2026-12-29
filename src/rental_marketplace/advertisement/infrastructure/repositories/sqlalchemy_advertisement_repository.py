@@ -1,12 +1,15 @@
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from rental_marketplace.advertisement.application.ports.advertisement_repository import AdvertisementRepository
 from rental_marketplace.advertisement.domain.aggregates.advertisement import Advertisement
 from rental_marketplace.advertisement.domain.enums.advertisement_status import AdvertisementStatus
-from rental_marketplace.advertisement.infrastructure.persistence.sqlalchemy.mappers import AdvertisementMapper
+from rental_marketplace.advertisement.infrastructure.persistence.sqlalchemy.mappers import (
+    AdvertisementImageMapper,
+    AdvertisementMapper,
+)
 from rental_marketplace.advertisement.infrastructure.persistence.sqlalchemy.models import AdvertisementModel
 
 
@@ -29,6 +32,7 @@ class SQLAlchemyAdvertisementRepository(AdvertisementRepository):
     def get_active(self, title: str | None = None) -> list[Advertisement]:
         statement = (
             select(AdvertisementModel)
+            .options(selectinload(AdvertisementModel.images))
             .where(AdvertisementModel.status == AdvertisementStatus.ACTIVE.value)
         )
         title = title.strip() if title is not None else ""
@@ -45,6 +49,7 @@ class SQLAlchemyAdvertisementRepository(AdvertisementRepository):
     def get_by_owner_id(self, owner_id: UUID) -> list[Advertisement]:
         statement = (
             select(AdvertisementModel)
+            .options(selectinload(AdvertisementModel.images))
             .where(AdvertisementModel.owner_id == owner_id)
             .order_by(AdvertisementModel.created_at.desc())
         )
@@ -55,13 +60,28 @@ class SQLAlchemyAdvertisementRepository(AdvertisementRepository):
             model = self.session.get(AdvertisementModel, advertisement.id)
             if model is None:
                 raise LookupError("Advertisement not found.")
-            updated = AdvertisementMapper.to_model(advertisement)
-            model.title = updated.title
-            model.description = updated.description
-            model.daily_price_amount = updated.daily_price_amount
-            model.daily_price_currency = updated.daily_price_currency
-            model.max_rental_days = updated.max_rental_days
-            model.status = updated.status
+            model.title = advertisement.title
+            model.description = advertisement.description
+            model.daily_price_amount = advertisement.daily_price.amount
+            model.daily_price_currency = advertisement.daily_price.currency
+            model.max_rental_days = advertisement.max_rental_days
+            model.status = advertisement.status.value
+            image_models = {image.id: image for image in model.images}
+            image_ids = {image.id for image in advertisement.images}
+            for image_model in list(model.images):
+                if image_model.id not in image_ids:
+                    model.images.remove(image_model)
+            for position, image_model in enumerate(model.images, start=Advertisement.MAX_IMAGES):
+                image_model.position = position
+            self.session.flush()
+            for image in advertisement.images:
+                image_model = image_models.get(image.id)
+                if image_model is None:
+                    model.images.append(AdvertisementImageMapper.to_model(image))
+                else:
+                    image_model.file_path = image.storage_key
+                    image_model.position = image.position
+                    image_model.created_at = image.created_at
             self.session.flush()
         except Exception:
             self.session.rollback()

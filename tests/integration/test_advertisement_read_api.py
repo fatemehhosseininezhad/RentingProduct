@@ -512,7 +512,7 @@ def test_delete_removes_image_metadata_and_physical_file(advertisement_api, tmp_
     assert response.status_code == 200
     assert response.json()["images"] == []
     assert not stored_file.exists()
-    assert application.get_advertisement_images.execute([UUID(created["id"])]) == {}
+    assert application.get_advertisement.execute(UUID(created["id"])).images == ()
 
 
 def test_storage_failure_cleans_prior_files_and_leaves_no_image_records(advertisement_api, tmp_path):
@@ -542,4 +542,4 @@ def test_storage_failure_cleans_prior_files_and_leaves_no_image_records(advertis
 
     assert response.status_code == 500
     assert list(tmp_path.iterdir()) == []
-    assert application.get_advertisement_images.execute([UUID(created["id"])]) == {}
+    assert application.get_advertisement.execute(UUID(created["id"])).images == ()

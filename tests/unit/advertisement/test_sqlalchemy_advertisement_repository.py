@@ -47,6 +47,32 @@ def test_advertisement_repository_round_trip_and_reader(session):
     assert [item.id for item in repository.get_active()] == [restored.id]
 
 
+def test_advertisement_repository_round_trips_and_updates_images(session):
+    repository = SQLAlchemyAdvertisementRepository(session)
+    advertisement = Advertisement(uuid4(), "Camera", "Lens kit", Money(1200, "IRT"), 7)
+    first = advertisement.add_image("first.png")
+    second = advertisement.add_image("second.webp")
+    repository.add(advertisement)
+
+    restored = repository.get_by_id(advertisement.id)
+    assert restored is not None
+    assert [(image.id, image.storage_key, image.position) for image in restored.images] == [
+        (first.id, "first.png", 0),
+        (second.id, "second.webp", 1),
+    ]
+
+    restored.remove_image(first.id)
+    restored.add_image("third.jpg")
+    repository.update(restored)
+    updated = repository.get_by_id(advertisement.id)
+
+    assert updated is not None
+    assert [(image.storage_key, image.position) for image in updated.images] == [
+        ("second.webp", 0),
+        ("third.jpg", 1),
+    ]
+
+
 def test_advertisement_owner_can_update_and_toggle_availability(session):
     repository = SQLAlchemyAdvertisementRepository(session)
     advertisement = Advertisement(uuid4(), "Camera", "Lens kit", Money(1200, "IRT"), 7)

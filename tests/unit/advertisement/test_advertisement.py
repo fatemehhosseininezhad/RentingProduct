@@ -1,8 +1,9 @@
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
 from rental_marketplace.advertisement.domain.aggregates.advertisement import Advertisement
+from rental_marketplace.advertisement.domain.entities.advertisement_image import AdvertisementImage
 from rental_marketplace.advertisement.domain.enums.advertisement_status import AdvertisementStatus
 from rental_marketplace.shared.domain.value_objects.money import Money
 
@@ -48,3 +49,30 @@ def test_advertisement_availability_transitions():
         ad.make_unavailable()
     ad.make_available()
     assert ad.status is AdvertisementStatus.ACTIVE
+
+
+def test_advertisement_owns_images_and_maintains_positions_and_limit():
+    ad = create_advertisement()
+    images = [ad.add_image(f"{position}.png") for position in range(ad.MAX_IMAGES)]
+
+    assert [image.position for image in ad.images] == list(range(ad.MAX_IMAGES))
+    assert all(image.advertisement_id == ad.id for image in ad.images)
+    assert all(isinstance(image.id, UUID) for image in ad.images)
+    assert all(image.created_at.tzinfo is not None for image in ad.images)
+    with pytest.raises(ValueError, match="at most 5"):
+        ad.add_image("extra.png")
+
+    ad.remove_image(images[1].id)
+
+    assert [image.position for image in ad.images] == [0, 1, 2, 3]
+    with pytest.raises(ValueError, match="not found"):
+        ad.remove_image(images[1].id)
+
+
+@pytest.mark.parametrize("position", [-1, True])
+def test_advertisement_image_rejects_invalid_position(position):
+    ad = create_advertisement()
+    expected_error = TypeError if isinstance(position, bool) else ValueError
+
+    with pytest.raises(expected_error):
+        AdvertisementImage(ad.id, "image.png", position)

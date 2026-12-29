@@ -9,13 +9,11 @@ from rental_marketplace.advertisement.application.use_cases.browse_advertisement
 from rental_marketplace.advertisement.application.use_cases.create_advertisement import CreateAdvertisement
 from rental_marketplace.advertisement.application.use_cases.delete_advertisement_image import DeleteAdvertisementImage
 from rental_marketplace.advertisement.application.use_cases.get_advertisement import GetAdvertisement
-from rental_marketplace.advertisement.application.use_cases.get_advertisement_images import GetAdvertisementImages
 from rental_marketplace.advertisement.application.use_cases.get_user_advertisements import GetUserAdvertisements
 from rental_marketplace.advertisement.application.use_cases.set_advertisement_availability import SetAdvertisementAvailability
 from rental_marketplace.advertisement.application.use_cases.upload_advertisement_images import UploadAdvertisementImages
 from rental_marketplace.advertisement.application.use_cases.update_advertisement import UpdateAdvertisement
 from rental_marketplace.advertisement.infrastructure.repositories.sqlalchemy_advertisement_repository import SQLAlchemyAdvertisementRepository
-from rental_marketplace.advertisement.infrastructure.repositories.sqlalchemy_advertisement_image_repository import SQLAlchemyAdvertisementImageRepository
 from rental_marketplace.advertisement.infrastructure.file_storage.local_file_storage import LocalFileStorage
 from rental_marketplace.identity.application.ports.user_repository import UserRepository
 from rental_marketplace.identity.application.ports.access_token_service import AccessTokenService
@@ -95,7 +93,6 @@ class Application:
     process_payout: ProcessPayout
     login_user: LoginUser
     authenticate_user: AuthenticateUser
-    get_advertisement_images: GetAdvertisementImages
     upload_advertisement_images: UploadAdvertisementImages
     delete_advertisement_image: DeleteAdvertisementImage
 
@@ -109,7 +106,6 @@ def build_application(
 ) -> Application:
     event_bus = InMemoryEventBus()
     advertisements = SQLAlchemyAdvertisementRepository(session)
-    advertisement_images = SQLAlchemyAdvertisementImageRepository(session)
     file_storage = file_storage or LocalFileStorage()
     users = SQLAlchemyUserRepository(session)
     rentals = SQLAlchemyRentalRepository(session)
@@ -155,12 +151,11 @@ def build_application(
         ),
         login_user=LoginUser(users, password_hasher, access_token_service),
         authenticate_user=AuthenticateUser(users, access_token_service),
-        get_advertisement_images=GetAdvertisementImages(advertisement_images),
         upload_advertisement_images=UploadAdvertisementImages(
-            advertisements, advertisement_images, file_storage
+            advertisements, file_storage
         ),
         delete_advertisement_image=DeleteAdvertisementImage(
-            advertisements, advertisement_images, file_storage
+            advertisements, file_storage
         ),
     )
 
