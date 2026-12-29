@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from rental_marketplace.identity.application.exceptions import (
     EmailAlreadyRegistered,
@@ -37,9 +37,11 @@ def get_my_advertisements(
     use_case: Annotated[
         GetUserAdvertisements, Depends(get_user_advertisements)
     ],
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
 ) -> list[AdvertisementResponse]:
     return [AdvertisementResponse.from_advertisement(advertisement)
-            for advertisement in use_case.execute(current_user.id)]
+            for advertisement in use_case.execute(current_user.id, limit, offset)]
 
 
 @router.post("", response_model=UserResponse, status_code=status.HTTP_201_CREATED)

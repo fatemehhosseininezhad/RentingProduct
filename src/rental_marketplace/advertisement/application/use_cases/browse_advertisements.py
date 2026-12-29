@@ -6,5 +6,7 @@ class BrowseAdvertisements:
     def __init__(self, repository: AdvertisementRepository):
         self.repository = repository
 
-    def execute(self, title: str | None = None) -> list[Advertisement]:
-        return self.repository.get_active(title)
+    def execute(
+        self, title: str | None = None, limit: int = 50, offset: int = 0
+    ) -> list[Advertisement]:
+        return self.repository.get_active(title, limit, offset)

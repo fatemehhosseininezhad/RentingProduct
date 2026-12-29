@@ -22,6 +22,7 @@ class SQLAlchemyRentalReader(RentalReader):
             id=model.id,
             renter_id=model.renter_id,
             total_price=Money(model.total_price_amount, model.total_price_currency),
+            owner_id=model.owner_id,
             is_payable=(
                 model.status == "PENDING_PAYMENT"
                 and restore_utc(model.expires_at) > datetime.now(timezone.utc)

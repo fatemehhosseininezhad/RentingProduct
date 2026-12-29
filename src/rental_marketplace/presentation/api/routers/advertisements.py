@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 
 from rental_marketplace.advertisement.application.use_cases.browse_advertisements import (
     BrowseAdvertisements,
@@ -63,9 +63,11 @@ router = APIRouter(prefix="/api/v1/advertisements", tags=["advertisements"])
 def browse_advertisements(
     use_case: Annotated[BrowseAdvertisements, Depends(get_browse_advertisements)],
     title: str | None = None,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
 ) -> list[AdvertisementResponse]:
     return [AdvertisementResponse.from_advertisement(advertisement)
-            for advertisement in use_case.execute(title)]
+            for advertisement in use_case.execute(title, limit, offset)]
 
 
 @router.get("/{advertisement_id}", response_model=AdvertisementResponse)

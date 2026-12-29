@@ -25,6 +25,11 @@ class RentalRepository(Protocol):
     def get_by_id(self, rental_id: UUID) -> Rental | None:
         ...
 
+    def get_for_user(
+        self, user_id: UUID, limit: int = 50, offset: int = 0
+    ) -> list[Rental]:
+        ...
+
     def find_confirmed_overlapping(
         self,
         advertisement_id: UUID,

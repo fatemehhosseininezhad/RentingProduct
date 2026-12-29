@@ -17,3 +17,8 @@ class PaymentRepository(Protocol):
 
     def get_by_rental_id(self, rental_id: UUID) -> Payment | None:
         ...
+
+    def get_by_payer_id(
+        self, payer_id: UUID, limit: int = 50, offset: int = 0
+    ) -> list[Payment]:
+        ...

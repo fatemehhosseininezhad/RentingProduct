@@ -11,3 +11,4 @@ class RentalData:
     renter_id: UUID
     total_price: Money
     is_payable: bool
+    owner_id: UUID | None = None

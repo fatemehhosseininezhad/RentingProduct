@@ -78,6 +78,16 @@ class SQLAlchemyRentalRepository(RentalRepository):
 
         return RentalMapper.to_domain(model)
 
+    def get_for_user(self, user_id: UUID, limit: int = 50, offset: int = 0) -> list[Rental]:
+        statement = (
+            select(RentalModel)
+            .where(or_(RentalModel.renter_id == user_id, RentalModel.owner_id == user_id))
+            .order_by(RentalModel.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return [RentalMapper.to_domain(model) for model in self.session.scalars(statement)]
+
     def find_confirmed_overlapping(
         self,
         advertisement_id: UUID,

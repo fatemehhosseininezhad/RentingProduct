@@ -31,7 +31,9 @@ class SQLAlchemyAdvertisementRepository(AdvertisementRepository):
         model = self.session.get(AdvertisementModel, advertisement_id)
         return None if model is None else AdvertisementMapper.to_domain(model, self.policy)
 
-    def get_active(self, title: str | None = None) -> list[Advertisement]:
+    def get_active(
+        self, title: str | None = None, limit: int = 50, offset: int = 0
+    ) -> list[Advertisement]:
         statement = (
             select(AdvertisementModel)
             .options(selectinload(AdvertisementModel.images))
@@ -45,18 +47,26 @@ class SQLAlchemyAdvertisementRepository(AdvertisementRepository):
             statement = statement.where(
                 AdvertisementModel.title.ilike(f"%{escaped_title}%", escape="\\")
             )
-        statement = statement.order_by(AdvertisementModel.created_at.desc())
+        statement = (
+            statement.order_by(AdvertisementModel.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
         return [
             AdvertisementMapper.to_domain(model, self.policy)
             for model in self.session.scalars(statement)
         ]
 
-    def get_by_owner_id(self, owner_id: UUID) -> list[Advertisement]:
+    def get_by_owner_id(
+        self, owner_id: UUID, limit: int = 50, offset: int = 0
+    ) -> list[Advertisement]:
         statement = (
             select(AdvertisementModel)
             .options(selectinload(AdvertisementModel.images))
             .where(AdvertisementModel.owner_id == owner_id)
             .order_by(AdvertisementModel.created_at.desc())
+            .limit(limit)
+            .offset(offset)
         )
         return [
             AdvertisementMapper.to_domain(model, self.policy)

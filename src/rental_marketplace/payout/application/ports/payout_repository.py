@@ -12,6 +12,11 @@ class PayoutRepository(Protocol):
     def get_by_id(self, payout_id: UUID) -> Payout | None:
         ...
 
+    def get_by_recipient_id(
+        self, recipient_id: UUID, limit: int = 50, offset: int = 0
+    ) -> list[Payout]:
+        ...
+
     def get_by_rental_and_purpose(
         self,
         rental_id: UUID,

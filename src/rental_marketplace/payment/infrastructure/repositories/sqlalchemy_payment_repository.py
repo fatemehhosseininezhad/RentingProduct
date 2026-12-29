@@ -69,6 +69,16 @@ class SQLAlchemyPaymentRepository(PaymentRepository):
 
         return PaymentMapper.to_domain(model)
 
+    def get_by_payer_id(self, payer_id: UUID, limit: int = 50, offset: int = 0) -> list[Payment]:
+        statement = (
+            select(PaymentModel)
+            .where(PaymentModel.payer_id == payer_id)
+            .order_by(PaymentModel.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return [PaymentMapper.to_domain(model) for model in self.session.scalars(statement)]
+
     def update(self, payment: Payment) -> None:
         statement = select(PaymentModel).where(
             PaymentModel.id == payment.id

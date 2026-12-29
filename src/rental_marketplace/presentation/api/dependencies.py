@@ -38,6 +38,17 @@ from rental_marketplace.identity.application.use_cases.authenticate_user import 
 from rental_marketplace.identity.application.exceptions import InvalidAccessToken
 from rental_marketplace.identity.domain.aggregates.user import User
 from rental_marketplace.rental.application.use_cases.request_rental import RequestRental
+from rental_marketplace.rental.application.use_cases.get_rental import GetRental
+from rental_marketplace.rental.application.use_cases.get_user_rentals import GetUserRentals
+from rental_marketplace.rental.application.use_cases.confirm_receipt import ConfirmReceipt
+from rental_marketplace.rental.application.use_cases.mark_delivery_failed import MarkDeliveryFailed
+from rental_marketplace.rental.application.use_cases.request_return import RequestReturn
+from rental_marketplace.rental.application.use_cases.confirm_return import ConfirmReturn
+from rental_marketplace.payment.application.use_cases.create_payment import CreatePayment
+from rental_marketplace.payment.application.use_cases.get_payment import GetPayment
+from rental_marketplace.payment.application.use_cases.get_user_payments import GetUserPayments
+from rental_marketplace.payout.application.use_cases.get_payout import GetPayout
+from rental_marketplace.payout.application.use_cases.get_user_payouts import GetUserPayouts
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -111,6 +122,72 @@ def get_request_rental(
     application: Annotated[Application, Depends(get_application)],
 ) -> RequestRental:
     return application.request_rental
+
+
+def get_rental(
+    application: Annotated[Application, Depends(get_application)],
+) -> GetRental:
+    return application.get_rental
+
+
+def get_user_rentals(
+    application: Annotated[Application, Depends(get_application)],
+) -> GetUserRentals:
+    return application.get_user_rentals
+
+
+def get_confirm_receipt(
+    application: Annotated[Application, Depends(get_application)],
+) -> ConfirmReceipt:
+    return application.confirm_receipt
+
+
+def get_mark_delivery_failed(
+    application: Annotated[Application, Depends(get_application)],
+) -> MarkDeliveryFailed:
+    return application.mark_delivery_failed
+
+
+def get_request_return(
+    application: Annotated[Application, Depends(get_application)],
+) -> RequestReturn:
+    return application.request_return
+
+
+def get_confirm_return(
+    application: Annotated[Application, Depends(get_application)],
+) -> ConfirmReturn:
+    return application.confirm_return
+
+
+def get_create_payment(
+    application: Annotated[Application, Depends(get_application)],
+) -> CreatePayment:
+    return application.create_payment
+
+
+def get_payment(
+    application: Annotated[Application, Depends(get_application)],
+) -> GetPayment:
+    return application.get_payment
+
+
+def get_user_payments(
+    application: Annotated[Application, Depends(get_application)],
+) -> GetUserPayments:
+    return application.get_user_payments
+
+
+def get_payout(
+    application: Annotated[Application, Depends(get_application)],
+) -> GetPayout:
+    return application.get_payout
+
+
+def get_user_payouts(
+    application: Annotated[Application, Depends(get_application)],
+) -> GetUserPayouts:
+    return application.get_user_payouts
 
 
 def get_login_user(

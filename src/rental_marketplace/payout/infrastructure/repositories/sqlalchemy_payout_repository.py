@@ -34,6 +34,16 @@ class SQLAlchemyPayoutRepository(PayoutRepository):
         model = self.session.get(PayoutModel, payout_id)
         return None if model is None else PayoutMapper.to_domain(model)
 
+    def get_by_recipient_id(self, recipient_id: UUID, limit: int = 50, offset: int = 0) -> list[Payout]:
+        statement = (
+            select(PayoutModel)
+            .where(PayoutModel.recipient_id == recipient_id)
+            .order_by(PayoutModel.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        return [PayoutMapper.to_domain(model) for model in self.session.scalars(statement)]
+
     def get_by_rental_and_purpose(
         self,
         rental_id: UUID,

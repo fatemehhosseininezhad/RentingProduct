@@ -31,6 +31,8 @@ from rental_marketplace.identity.infrastructure.security.jwt_access_token_servic
 from rental_marketplace.advertisement.application.ports.file_storage import FileStorage
 from rental_marketplace.payment.application.use_cases.confirm_payment import ConfirmPayment
 from rental_marketplace.payment.application.use_cases.create_payment import CreatePayment
+from rental_marketplace.payment.application.use_cases.get_payment import GetPayment
+from rental_marketplace.payment.application.use_cases.get_user_payments import GetUserPayments
 from rental_marketplace.payment.infrastructure.readers.sqlalchemy_rental_reader import SQLAlchemyRentalReader
 from rental_marketplace.payment.infrastructure.repositories.sqlalchemy_payment_repository import SQLAlchemyPaymentRepository
 from rental_marketplace.payout.application.dto.recipient_data import RecipientData
@@ -38,6 +40,8 @@ from rental_marketplace.payout.application.event_handlers.payout_event_handlers 
 from rental_marketplace.payout.application.ports.bank_transfer import BankTransfer
 from rental_marketplace.payout.application.use_cases.create_payout import CreatePayout
 from rental_marketplace.payout.application.use_cases.process_payout import ProcessPayout
+from rental_marketplace.payout.application.use_cases.get_payout import GetPayout
+from rental_marketplace.payout.application.use_cases.get_user_payouts import GetUserPayouts
 from rental_marketplace.payout.infrastructure.bank_transfer.in_memory_bank_transfer import InMemoryBankTransfer
 from rental_marketplace.payout.infrastructure.repositories.sqlalchemy_payout_repository import SQLAlchemyPayoutRepository
 from rental_marketplace.rental.application.event_handlers.payment_succeeded_handler import PaymentSucceededHandler
@@ -45,6 +49,8 @@ from rental_marketplace.rental.application.use_cases.acquire_reservation_lock im
 from rental_marketplace.rental.application.use_cases.confirm_receipt import ConfirmReceipt
 from rental_marketplace.rental.application.use_cases.confirm_return import ConfirmReturn
 from rental_marketplace.rental.application.use_cases.expire_rental import ExpireRental
+from rental_marketplace.rental.application.use_cases.get_rental import GetRental
+from rental_marketplace.rental.application.use_cases.get_user_rentals import GetUserRentals
 from rental_marketplace.rental.application.use_cases.mark_delivery_failed import MarkDeliveryFailed
 from rental_marketplace.rental.application.use_cases.release_reservation_lock import ReleaseReservationLock
 from rental_marketplace.rental.application.use_cases.request_rental import RequestRental
@@ -85,15 +91,21 @@ class Application:
     update_advertisement: UpdateAdvertisement
     set_advertisement_availability: SetAdvertisementAvailability
     request_rental: RequestRental
+    get_rental: GetRental
+    get_user_rentals: GetUserRentals
     confirm_receipt: ConfirmReceipt
     mark_delivery_failed: MarkDeliveryFailed
     request_return: RequestReturn
     confirm_return: ConfirmReturn
     expire_rental: ExpireRental
     create_payment: CreatePayment
+    get_payment: GetPayment
+    get_user_payments: GetUserPayments
     confirm_payment: ConfirmPayment
     create_payout: CreatePayout
     process_payout: ProcessPayout
+    get_payout: GetPayout
+    get_user_payouts: GetUserPayouts
     login_user: LoginUser
     authenticate_user: AuthenticateUser
     upload_advertisement_images: UploadAdvertisementImages
@@ -119,6 +131,7 @@ def build_application(
     reservation_locks = SQLAlchemyReservationLockRepository(session)
     payments = SQLAlchemyPaymentRepository(session)
     payouts = SQLAlchemyPayoutRepository(session)
+    payment_rental_reader = SQLAlchemyRentalReader(session)
     password_hasher = password_hasher or Argon2PasswordHasher()
     access_token_service = access_token_service or JWTAccessTokenService()
 
@@ -145,17 +158,23 @@ def build_application(
         request_rental=RequestRental(
             SQLAlchemyAdvertisementReader(session), rentals, acquire_lock, release_lock
         ),
+        get_rental=GetRental(rentals),
+        get_user_rentals=GetUserRentals(rentals),
         confirm_receipt=ConfirmReceipt(rentals, event_bus),
         mark_delivery_failed=MarkDeliveryFailed(rentals, event_bus),
         request_return=RequestReturn(rentals),
         confirm_return=ConfirmReturn(rentals, event_bus),
         expire_rental=ExpireRental(rentals),
-        create_payment=CreatePayment(SQLAlchemyRentalReader(session), payments),
+        create_payment=CreatePayment(payment_rental_reader, payments),
+        get_payment=GetPayment(payments, payment_rental_reader),
+        get_user_payments=GetUserPayments(payments),
         confirm_payment=ConfirmPayment(payments, event_bus),
         create_payout=create_payout,
         process_payout=ProcessPayout(
             payouts, bank_transfer if bank_transfer is not None else _local_bank_transfer
         ),
+        get_payout=GetPayout(payouts),
+        get_user_payouts=GetUserPayouts(payouts),
         login_user=LoginUser(users, password_hasher, access_token_service),
         authenticate_user=AuthenticateUser(users, access_token_service),
         upload_advertisement_images=UploadAdvertisementImages(

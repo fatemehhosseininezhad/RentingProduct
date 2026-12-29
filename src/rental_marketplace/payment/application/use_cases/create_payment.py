@@ -2,6 +2,12 @@
 from uuid import UUID
 
 from rental_marketplace.payment.application.dto.rental_data import RentalData
+from rental_marketplace.payment.application.exceptions import (
+    PaymentAlreadyExists,
+    PaymentNotAuthorized,
+    RentalNotFound,
+    RentalNotPayable,
+)
 from rental_marketplace.payment.application.ports.rental_reader import RentalReader
 from rental_marketplace.payment.application.ports.payment_repository import PaymentRepository
 from rental_marketplace.payment.domain.aggregates.payment import Payment
@@ -35,15 +41,15 @@ class CreatePayment:
         )
 
         if rental is None:
-            raise ValueError("Rental not found.")
+            raise RentalNotFound("Rental not found.")
 
 
         if payer_id != rental.renter_id:
-            raise ValueError("Only the renter can pay for this rental.")
+            raise PaymentNotAuthorized("Only the renter can pay for this rental.")
 
 
         if not rental.is_payable:
-            raise ValueError("This rental is not payable.")
+            raise RentalNotPayable("This rental is not payable.")
 
 
         existing_payment = self.payment_repository.get_by_rental_id(
@@ -52,10 +58,10 @@ class CreatePayment:
 
         if existing_payment is not None:
             if existing_payment.status == PaymentStatus.PAID:
-                raise ValueError("This rental has already been paid.")
+                raise PaymentAlreadyExists("This rental has already been paid.")
 
             if existing_payment.status == PaymentStatus.PENDING:
-                raise ValueError("A pending payment already exists.")
+                raise PaymentAlreadyExists("A pending payment already exists.")
 
 
         payment = Payment(
