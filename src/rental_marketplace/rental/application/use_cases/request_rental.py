@@ -4,6 +4,12 @@ from datetime import datetime, timezone
 from rental_marketplace.rental.application.dto.request_rental_dto import (
     RequestRentalDTO,
 )
+from rental_marketplace.rental.application.exceptions import (
+    AdvertisementNotFound,
+    AdvertisementUnavailable,
+    RentalPeriodExceedsMaximum,
+    ReservationConflict,
+)
 from rental_marketplace.rental.application.ports.advertisement_reader import (
     AdvertisementReader,
 )
@@ -43,21 +49,24 @@ class RequestRental:
         )
 
         if advertisement is None:
-            raise ValueError("Advertisement not found.")
+            raise AdvertisementNotFound("Advertisement not found.")
 
         if not advertisement.is_available:
-            raise ValueError("Advertisement is not available.")
+            raise AdvertisementUnavailable("Advertisement is not available.")
 
         if request.period.duration_days > advertisement.max_rental_days:
-            raise ValueError(
+            raise RentalPeriodExceedsMaximum(
                 "Rental period exceeds maximum allowed days."
             )
 
-        reservation_lock = self.acquire_reservation_lock.execute(
-            advertisement_id=advertisement.id,
-            renter_id=request.renter_id,
-            period=request.period,
-        )
+        try:
+            reservation_lock = self.acquire_reservation_lock.execute(
+                advertisement_id=advertisement.id,
+                renter_id=request.renter_id,
+                period=request.period,
+            )
+        except ValueError as error:
+            raise ReservationConflict(str(error)) from error
 
         try:
             has_conflict = self.rental_repository.has_conflicting_rental(
@@ -67,7 +76,7 @@ class RequestRental:
             )
 
             if has_conflict:
-                raise ValueError(
+                raise ReservationConflict(
                     "Advertisement is already reserved or rented."
                 )
 
