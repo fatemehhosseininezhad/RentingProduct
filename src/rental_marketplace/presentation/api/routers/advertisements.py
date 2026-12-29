@@ -41,8 +41,9 @@ router = APIRouter(prefix="/api/v1/advertisements", tags=["advertisements"])
 @router.get("", response_model=list[AdvertisementResponse])
 def browse_advertisements(
     use_case: Annotated[BrowseAdvertisements, Depends(get_browse_advertisements)],
+    title: str | None = None,
 ) -> list[AdvertisementResponse]:
-    return use_case.execute()
+    return use_case.execute(title)
 
 
 @router.get("/{advertisement_id}", response_model=AdvertisementResponse)

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from rental_marketplace.advertisement.application.use_cases.browse_advertisements import BrowseAdvertisements
 from rental_marketplace.advertisement.application.use_cases.create_advertisement import CreateAdvertisement
 from rental_marketplace.advertisement.application.use_cases.get_advertisement import GetAdvertisement
+from rental_marketplace.advertisement.application.use_cases.get_user_advertisements import GetUserAdvertisements
 from rental_marketplace.advertisement.application.use_cases.set_advertisement_availability import SetAdvertisementAvailability
 from rental_marketplace.advertisement.application.use_cases.update_advertisement import UpdateAdvertisement
 from rental_marketplace.advertisement.infrastructure.repositories.sqlalchemy_advertisement_repository import SQLAlchemyAdvertisementRepository
@@ -72,6 +73,7 @@ class Application:
     get_user: GetUser
     create_advertisement: CreateAdvertisement
     get_advertisement: GetAdvertisement
+    get_user_advertisements: GetUserAdvertisements
     browse_advertisements: BrowseAdvertisements
     update_advertisement: UpdateAdvertisement
     set_advertisement_availability: SetAdvertisementAvailability
@@ -121,6 +123,7 @@ def build_application(
         get_user=GetUser(users),
         create_advertisement=CreateAdvertisement(advertisements),
         get_advertisement=GetAdvertisement(advertisements),
+        get_user_advertisements=GetUserAdvertisements(advertisements),
         browse_advertisements=BrowseAdvertisements(advertisements),
         update_advertisement=UpdateAdvertisement(advertisements),
         set_advertisement_availability=SetAdvertisementAvailability(advertisements),

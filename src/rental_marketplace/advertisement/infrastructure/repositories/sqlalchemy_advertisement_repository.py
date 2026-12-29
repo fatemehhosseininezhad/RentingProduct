@@ -26,10 +26,26 @@ class SQLAlchemyAdvertisementRepository(AdvertisementRepository):
         model = self.session.get(AdvertisementModel, advertisement_id)
         return None if model is None else AdvertisementMapper.to_domain(model)
 
-    def get_active(self) -> list[Advertisement]:
+    def get_active(self, title: str | None = None) -> list[Advertisement]:
         statement = (
             select(AdvertisementModel)
             .where(AdvertisementModel.status == AdvertisementStatus.ACTIVE.value)
+        )
+        title = title.strip() if title is not None else ""
+        if title:
+            escaped_title = (
+                title.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            )
+            statement = statement.where(
+                AdvertisementModel.title.ilike(f"%{escaped_title}%", escape="\\")
+            )
+        statement = statement.order_by(AdvertisementModel.created_at.desc())
+        return [AdvertisementMapper.to_domain(model) for model in self.session.scalars(statement)]
+
+    def get_by_owner_id(self, owner_id: UUID) -> list[Advertisement]:
+        statement = (
+            select(AdvertisementModel)
+            .where(AdvertisementModel.owner_id == owner_id)
             .order_by(AdvertisementModel.created_at.desc())
         )
         return [AdvertisementMapper.to_domain(model) for model in self.session.scalars(statement)]

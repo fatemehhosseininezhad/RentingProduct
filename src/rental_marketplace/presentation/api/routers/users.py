@@ -8,7 +8,16 @@ from rental_marketplace.identity.application.exceptions import (
     PhoneNumberAlreadyRegistered,
 )
 from rental_marketplace.identity.application.use_cases.register_user import RegisterUser
-from rental_marketplace.presentation.api.dependencies import get_register_user
+from rental_marketplace.identity.domain.aggregates.user import User
+from rental_marketplace.advertisement.application.use_cases.get_user_advertisements import (
+    GetUserAdvertisements,
+)
+from rental_marketplace.presentation.api.dependencies import (
+    get_current_user,
+    get_register_user,
+    get_user_advertisements,
+)
+from rental_marketplace.presentation.api.schemas.advertisement import AdvertisementResponse
 from rental_marketplace.presentation.api.schemas.user import (
     RegisterUserRequest,
     UserResponse,
@@ -20,6 +29,16 @@ from rental_marketplace.shared.domain.value_objects.national_code import Nationa
 from rental_marketplace.shared.domain.value_objects.phone_number import PhoneNumber
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
+
+
+@router.get("/me/advertisements", response_model=list[AdvertisementResponse])
+def get_my_advertisements(
+    current_user: Annotated[User, Depends(get_current_user)],
+    use_case: Annotated[
+        GetUserAdvertisements, Depends(get_user_advertisements)
+    ],
+) -> list[AdvertisementResponse]:
+    return use_case.execute(current_user.id)
 
 
 @router.post("", response_model=UserResponse, status_code=status.HTTP_201_CREATED)

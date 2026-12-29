@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -287,3 +287,98 @@ def test_write_routes_return_404_or_422_for_invalid_requests(advertisement_api):
     assert missing.status_code == 404
     assert invalid_create.status_code == 422
     assert invalid_update.status_code == 422
+
+
+def test_title_search_is_partial_case_insensitive_and_excludes_inactive(
+    advertisement_api,
+):
+    client, application = advertisement_api
+    first = application.create_advertisement.execute(
+        uuid4(), "Mirrorless Camera", "Lens", Money(1200, "IRT"), 7
+    )
+    second = application.create_advertisement.execute(
+        uuid4(), "CAMERA tripod", "Tripod", Money(900, "IRT"), 3
+    )
+    inactive = application.create_advertisement.execute(
+        uuid4(), "Camera bag", "Bag", Money(500, "IRT"), 2
+    )
+    application.set_advertisement_availability.execute(
+        inactive.id, inactive.owner_id, False
+    )
+
+    response = client.get("/api/v1/advertisements", params={"title": "camera"})
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()] == [str(second.id), str(first.id)]
+
+
+def test_empty_title_returns_all_active_ads_and_unmatched_title_returns_empty(
+    advertisement_api,
+):
+    client, application = advertisement_api
+    first = application.create_advertisement.execute(
+        uuid4(), "Camera", "Lens", Money(1200, "IRT"), 7
+    )
+    second = application.create_advertisement.execute(
+        uuid4(), "Tripod", "Stand", Money(900, "IRT"), 3
+    )
+
+    all_active = client.get("/api/v1/advertisements", params={"title": ""})
+    no_matches = client.get(
+        "/api/v1/advertisements", params={"title": "unmatched title"}
+    )
+
+    assert {item["id"] for item in all_active.json()} == {
+        str(first.id), str(second.id)
+    }
+    assert no_matches.status_code == 200
+    assert no_matches.json() == []
+
+
+def test_current_user_advertisements_include_inactive_and_exclude_other_owners(
+    advertisement_api,
+):
+    client, application = advertisement_api
+    owner_id, headers = authenticate(
+        client, "owner@example.com", "09123456781", "1234567891"
+    )
+    active = application.create_advertisement.execute(
+        UUID(owner_id), "Active camera", "Lens", Money(1200, "IRT"), 7
+    )
+    inactive = application.create_advertisement.execute(
+        UUID(owner_id), "Inactive tripod", "Stand", Money(900, "IRT"), 3
+    )
+    application.set_advertisement_availability.execute(
+        inactive.id, UUID(owner_id), False
+    )
+    other_id, _ = authenticate(
+        client, "other@example.com", "09123456782", "0000000019"
+    )
+    other_ad = application.create_advertisement.execute(
+        UUID(other_id), "Other owner item", "Item", Money(500, "IRT"), 2
+    )
+
+    response = client.get("/api/v1/users/me/advertisements", headers=headers)
+
+    assert response.status_code == 200
+    items = response.json()
+    assert {item["id"] for item in items} == {str(active.id), str(inactive.id)}
+    assert {item["status"] for item in items} == {"active", "unavailable"}
+    assert str(other_ad.id) not in {item["id"] for item in items}
+
+
+def test_current_user_advertisements_returns_empty_and_requires_auth(
+    advertisement_api,
+):
+    client, _ = advertisement_api
+    _, headers = authenticate(
+        client, "empty@example.com", "09123456783", "0000000019"
+    )
+    authenticated = client.get(
+        "/api/v1/users/me/advertisements", headers=headers
+    )
+    unauthenticated = client.get("/api/v1/users/me/advertisements")
+
+    assert authenticated.status_code == 200
+    assert authenticated.json() == []
+    assert unauthenticated.status_code == 401

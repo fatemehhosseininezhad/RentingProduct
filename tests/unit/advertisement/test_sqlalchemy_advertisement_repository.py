@@ -74,3 +74,38 @@ def test_non_owner_cannot_update_advertisement(session):
         UpdateAdvertisement(repository).execute(
             advertisement.id, uuid4(), "Nope", "Nope", Money(1, "IRT"), 1
         )
+
+
+def test_repository_filters_active_titles_case_insensitively_and_keeps_newest_first(session):
+    repository = SQLAlchemyAdvertisementRepository(session)
+    owner_id = uuid4()
+    first = Advertisement(owner_id, "Mirrorless Camera", "Lens", Money(100, "IRT"), 3)
+    second = Advertisement(owner_id, "Camera tripod", "Tripod", Money(200, "IRT"), 4)
+    inactive = Advertisement(owner_id, "Camera bag", "Bag", Money(300, "IRT"), 5)
+    repository.add(first)
+    repository.add(second)
+    repository.add(inactive)
+    SetAdvertisementAvailability(repository).execute(inactive.id, owner_id, False)
+
+    found = repository.get_active("cAmErA")
+
+    assert [advertisement.id for advertisement in found] == [second.id, first.id]
+    assert {advertisement.id for advertisement in repository.get_active("")} == {
+        first.id, second.id
+    }
+
+
+def test_repository_lists_all_owner_advertisements_including_inactive(session):
+    repository = SQLAlchemyAdvertisementRepository(session)
+    owner_id = uuid4()
+    active = Advertisement(owner_id, "Camera", "Lens", Money(100, "IRT"), 3)
+    inactive = Advertisement(owner_id, "Tripod", "Stand", Money(200, "IRT"), 4)
+    other_owner = Advertisement(uuid4(), "Other", "Item", Money(300, "IRT"), 5)
+    repository.add(active)
+    repository.add(inactive)
+    repository.add(other_owner)
+    SetAdvertisementAvailability(repository).execute(inactive.id, owner_id, False)
+
+    found = repository.get_by_owner_id(owner_id)
+
+    assert {advertisement.id for advertisement in found} == {active.id, inactive.id}
