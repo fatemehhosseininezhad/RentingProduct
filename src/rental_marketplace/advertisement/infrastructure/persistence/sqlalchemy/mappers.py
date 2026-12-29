@@ -7,6 +7,7 @@ from rental_marketplace.advertisement.infrastructure.persistence.sqlalchemy.mode
     AdvertisementImageModel,
     AdvertisementModel,
 )
+from rental_marketplace.advertisement.policies.advertisement_policy import AdvertisementPolicy
 from rental_marketplace.shared.domain.value_objects.money import Money
 
 
@@ -27,20 +28,21 @@ class AdvertisementMapper:
         )
 
     @staticmethod
-    def to_domain(model: AdvertisementModel) -> Advertisement:
-        advertisement = Advertisement.__new__(Advertisement)
-        advertisement._id = model.id
-        advertisement._owner_id = model.owner_id
-        advertisement._title = model.title
-        advertisement._description = model.description
-        advertisement._daily_price = Money(model.daily_price_amount, model.daily_price_currency)
-        advertisement._max_rental_days = model.max_rental_days
-        advertisement._status = AdvertisementStatus(model.status)
-        advertisement._created_at = model.created_at
-        advertisement._restore_images(
-            [AdvertisementImageMapper.to_domain(image) for image in model.images]
+    def to_domain(
+        model: AdvertisementModel, policy: AdvertisementPolicy
+    ) -> Advertisement:
+        return Advertisement.reconstitute(
+            advertisement_id=model.id,
+            owner_id=model.owner_id,
+            title=model.title,
+            description=model.description,
+            daily_price=Money(model.daily_price_amount, model.daily_price_currency),
+            max_rental_days=model.max_rental_days,
+            status=AdvertisementStatus(model.status),
+            created_at=model.created_at,
+            images=[AdvertisementImageMapper.to_domain(image) for image in model.images],
+            policy=policy,
         )
-        return advertisement
 
 
 class AdvertisementImageMapper:

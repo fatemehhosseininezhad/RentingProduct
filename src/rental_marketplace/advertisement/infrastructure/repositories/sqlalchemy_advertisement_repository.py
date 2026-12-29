@@ -11,11 +11,13 @@ from rental_marketplace.advertisement.infrastructure.persistence.sqlalchemy.mapp
     AdvertisementMapper,
 )
 from rental_marketplace.advertisement.infrastructure.persistence.sqlalchemy.models import AdvertisementModel
+from rental_marketplace.advertisement.policies.advertisement_policy import AdvertisementPolicy
 
 
 class SQLAlchemyAdvertisementRepository(AdvertisementRepository):
-    def __init__(self, session: Session):
+    def __init__(self, session: Session, policy: AdvertisementPolicy):
         self.session = session
+        self.policy = policy
 
     def add(self, advertisement: Advertisement) -> None:
         try:
@@ -27,7 +29,7 @@ class SQLAlchemyAdvertisementRepository(AdvertisementRepository):
 
     def get_by_id(self, advertisement_id: UUID) -> Advertisement | None:
         model = self.session.get(AdvertisementModel, advertisement_id)
-        return None if model is None else AdvertisementMapper.to_domain(model)
+        return None if model is None else AdvertisementMapper.to_domain(model, self.policy)
 
     def get_active(self, title: str | None = None) -> list[Advertisement]:
         statement = (
@@ -44,7 +46,10 @@ class SQLAlchemyAdvertisementRepository(AdvertisementRepository):
                 AdvertisementModel.title.ilike(f"%{escaped_title}%", escape="\\")
             )
         statement = statement.order_by(AdvertisementModel.created_at.desc())
-        return [AdvertisementMapper.to_domain(model) for model in self.session.scalars(statement)]
+        return [
+            AdvertisementMapper.to_domain(model, self.policy)
+            for model in self.session.scalars(statement)
+        ]
 
     def get_by_owner_id(self, owner_id: UUID) -> list[Advertisement]:
         statement = (
@@ -53,7 +58,10 @@ class SQLAlchemyAdvertisementRepository(AdvertisementRepository):
             .where(AdvertisementModel.owner_id == owner_id)
             .order_by(AdvertisementModel.created_at.desc())
         )
-        return [AdvertisementMapper.to_domain(model) for model in self.session.scalars(statement)]
+        return [
+            AdvertisementMapper.to_domain(model, self.policy)
+            for model in self.session.scalars(statement)
+        ]
 
     def update(self, advertisement: Advertisement) -> None:
         try:
@@ -71,7 +79,9 @@ class SQLAlchemyAdvertisementRepository(AdvertisementRepository):
             for image_model in list(model.images):
                 if image_model.id not in image_ids:
                     model.images.remove(image_model)
-            for position, image_model in enumerate(model.images, start=Advertisement.MAX_IMAGES):
+            for position, image_model in enumerate(
+                model.images, start=self.policy.max_images
+            ):
                 image_model.position = position
             self.session.flush()
             for image in advertisement.images:

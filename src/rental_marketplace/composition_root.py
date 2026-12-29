@@ -16,6 +16,8 @@ from rental_marketplace.advertisement.application.use_cases.upload_advertisement
 from rental_marketplace.advertisement.application.use_cases.update_advertisement import UpdateAdvertisement
 from rental_marketplace.advertisement.infrastructure.repositories.sqlalchemy_advertisement_repository import SQLAlchemyAdvertisementRepository
 from rental_marketplace.advertisement.infrastructure.file_storage.local_file_storage import LocalFileStorage
+from rental_marketplace.advertisement.policies.advertisement_policy import AdvertisementPolicy
+from rental_marketplace.config.settings import get_settings
 from rental_marketplace.identity.application.ports.user_repository import UserRepository
 from rental_marketplace.identity.application.ports.access_token_service import AccessTokenService
 from rental_marketplace.identity.application.ports.password_hasher import PasswordHasher
@@ -108,7 +110,9 @@ def build_application(
     file_storage: FileStorage | None = None,
 ) -> Application:
     event_bus = InMemoryEventBus()
-    advertisements = SQLAlchemyAdvertisementRepository(session)
+    settings = get_settings()
+    advertisement_policy = AdvertisementPolicy(settings.advertisement_max_images)
+    advertisements = SQLAlchemyAdvertisementRepository(session, advertisement_policy)
     file_storage = file_storage or _get_local_file_storage()
     users = SQLAlchemyUserRepository(session)
     rentals = SQLAlchemyRentalRepository(session)
@@ -132,7 +136,7 @@ def build_application(
         event_bus=event_bus,
         register_user=RegisterUser(users, password_hasher),
         get_user=GetUser(users),
-        create_advertisement=CreateAdvertisement(advertisements),
+        create_advertisement=CreateAdvertisement(advertisements, advertisement_policy),
         get_advertisement=GetAdvertisement(advertisements),
         get_user_advertisements=GetUserAdvertisements(advertisements),
         browse_advertisements=BrowseAdvertisements(advertisements),

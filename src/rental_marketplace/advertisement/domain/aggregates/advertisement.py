@@ -8,11 +8,12 @@ from rental_marketplace.advertisement.domain.entities.advertisement_image import
 from rental_marketplace.advertisement.domain.enums.advertisement_status import (
     AdvertisementStatus,
 )
+from rental_marketplace.advertisement.policies.advertisement_policy import (
+    AdvertisementPolicy,
+)
 
 
 class Advertisement:
-    MAX_IMAGES = 5
-
     def __init__(
         self,
         owner_id: UUID,
@@ -20,7 +21,10 @@ class Advertisement:
         description: str,
         daily_price: Money,
         max_rental_days: int,
+        policy: AdvertisementPolicy,
     ):
+        if not isinstance(policy, AdvertisementPolicy):
+            raise TypeError("Advertisement policy must be an AdvertisementPolicy.")
         self._validate_title(title)
         self._validate_description(description)
         self._validate_daily_price(daily_price)
@@ -33,7 +37,42 @@ class Advertisement:
         self._max_rental_days = max_rental_days
         self._status = AdvertisementStatus.ACTIVE
         self._created_at = datetime.now(timezone.utc)
+        self._policy = policy
         self._images: list[AdvertisementImage] = []
+
+    @classmethod
+    def reconstitute(
+        cls,
+        advertisement_id: UUID,
+        owner_id: UUID,
+        title: str,
+        description: str,
+        daily_price: Money,
+        max_rental_days: int,
+        status: AdvertisementStatus,
+        created_at: datetime,
+        images: list[AdvertisementImage],
+        policy: AdvertisementPolicy,
+    ) -> "Advertisement":
+        if not isinstance(advertisement_id, UUID):
+            raise TypeError("Advertisement ID must be a UUID.")
+        if not isinstance(status, AdvertisementStatus):
+            raise TypeError("Advertisement status must be an AdvertisementStatus.")
+        if not isinstance(created_at, datetime):
+            raise TypeError("Advertisement creation time must be a datetime.")
+        advertisement = cls(
+            owner_id,
+            title,
+            description,
+            daily_price,
+            max_rental_days,
+            policy,
+        )
+        advertisement._id = advertisement_id
+        advertisement._status = status
+        advertisement._created_at = created_at
+        advertisement._restore_images(images)
+        return advertisement
 
 
     @property
@@ -83,8 +122,10 @@ class Advertisement:
             raise TypeError("Image count must be an integer.")
         if count < 0:
             raise ValueError("Image count cannot be negative.")
-        if len(self._images) + count > self.MAX_IMAGES:
-            raise ValueError(f"An advertisement can have at most {self.MAX_IMAGES} images.")
+        if len(self._images) + count > self._policy.max_images:
+            raise ValueError(
+                f"An advertisement can have at most {self._policy.max_images} images."
+            )
 
     def remove_image(self, image_id: UUID) -> AdvertisementImage:
         for index, image in enumerate(self._images):
@@ -96,8 +137,7 @@ class Advertisement:
         raise ValueError("Advertisement image not found.")
 
     def _restore_images(self, images: list[AdvertisementImage]) -> None:
-        if len(images) > self.MAX_IMAGES:
-            raise ValueError(f"An advertisement can have at most {self.MAX_IMAGES} images.")
+        self.ensure_image_capacity(len(images))
         if any(image.advertisement_id != self._id for image in images):
             raise ValueError("Advertisement image belongs to another advertisement.")
         ordered = sorted(images, key=lambda image: image.position)

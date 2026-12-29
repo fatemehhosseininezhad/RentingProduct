@@ -1,4 +1,5 @@
 from uuid import uuid4
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine
@@ -7,8 +8,10 @@ from sqlalchemy.pool import StaticPool
 
 from rental_marketplace.advertisement.application.use_cases.set_advertisement_availability import SetAdvertisementAvailability
 from rental_marketplace.advertisement.application.use_cases.update_advertisement import UpdateAdvertisement
+from rental_marketplace.composition_root import build_application
 from rental_marketplace.advertisement.domain.aggregates.advertisement import Advertisement
 from rental_marketplace.advertisement.domain.enums.advertisement_status import AdvertisementStatus
+from rental_marketplace.advertisement.policies.advertisement_policy import AdvertisementPolicy
 from rental_marketplace.advertisement.infrastructure.repositories.sqlalchemy_advertisement_repository import SQLAlchemyAdvertisementRepository
 from rental_marketplace.rental.infrastructure.readers.sqlalchemy_advertisement_reader import SQLAlchemyAdvertisementReader
 from rental_marketplace.shared.domain.value_objects.money import Money
@@ -33,8 +36,9 @@ def session():
 
 
 def test_advertisement_repository_round_trip_and_reader(session):
-    repository = SQLAlchemyAdvertisementRepository(session)
-    advertisement = Advertisement(uuid4(), "Camera", "Lens kit", Money(1200, "IRT"), 7)
+    policy = AdvertisementPolicy(5)
+    repository = SQLAlchemyAdvertisementRepository(session, policy)
+    advertisement = Advertisement(uuid4(), "Camera", "Lens kit", Money(1200, "IRT"), 7, policy)
 
     repository.add(advertisement)
     restored = repository.get_by_id(advertisement.id)
@@ -48,8 +52,9 @@ def test_advertisement_repository_round_trip_and_reader(session):
 
 
 def test_advertisement_repository_round_trips_and_updates_images(session):
-    repository = SQLAlchemyAdvertisementRepository(session)
-    advertisement = Advertisement(uuid4(), "Camera", "Lens kit", Money(1200, "IRT"), 7)
+    policy = AdvertisementPolicy(5)
+    repository = SQLAlchemyAdvertisementRepository(session, policy)
+    advertisement = Advertisement(uuid4(), "Camera", "Lens kit", Money(1200, "IRT"), 7, policy)
     first = advertisement.add_image("first.png")
     second = advertisement.add_image("second.webp")
     repository.add(advertisement)
@@ -74,8 +79,9 @@ def test_advertisement_repository_round_trips_and_updates_images(session):
 
 
 def test_advertisement_owner_can_update_and_toggle_availability(session):
-    repository = SQLAlchemyAdvertisementRepository(session)
-    advertisement = Advertisement(uuid4(), "Camera", "Lens kit", Money(1200, "IRT"), 7)
+    policy = AdvertisementPolicy(5)
+    repository = SQLAlchemyAdvertisementRepository(session, policy)
+    advertisement = Advertisement(uuid4(), "Camera", "Lens kit", Money(1200, "IRT"), 7, policy)
     repository.add(advertisement)
 
     updated = UpdateAdvertisement(repository).execute(
@@ -92,8 +98,9 @@ def test_advertisement_owner_can_update_and_toggle_availability(session):
 
 
 def test_non_owner_cannot_update_advertisement(session):
-    repository = SQLAlchemyAdvertisementRepository(session)
-    advertisement = Advertisement(uuid4(), "Camera", "Lens kit", Money(1200, "IRT"), 7)
+    policy = AdvertisementPolicy(5)
+    repository = SQLAlchemyAdvertisementRepository(session, policy)
+    advertisement = Advertisement(uuid4(), "Camera", "Lens kit", Money(1200, "IRT"), 7, policy)
     repository.add(advertisement)
 
     with pytest.raises(ValueError, match="Only the owner"):
@@ -103,11 +110,12 @@ def test_non_owner_cannot_update_advertisement(session):
 
 
 def test_repository_filters_active_titles_case_insensitively_and_keeps_newest_first(session):
-    repository = SQLAlchemyAdvertisementRepository(session)
+    policy = AdvertisementPolicy(5)
+    repository = SQLAlchemyAdvertisementRepository(session, policy)
     owner_id = uuid4()
-    first = Advertisement(owner_id, "Mirrorless Camera", "Lens", Money(100, "IRT"), 3)
-    second = Advertisement(owner_id, "Camera tripod", "Tripod", Money(200, "IRT"), 4)
-    inactive = Advertisement(owner_id, "Camera bag", "Bag", Money(300, "IRT"), 5)
+    first = Advertisement(owner_id, "Mirrorless Camera", "Lens", Money(100, "IRT"), 3, policy)
+    second = Advertisement(owner_id, "Camera tripod", "Tripod", Money(200, "IRT"), 4, policy)
+    inactive = Advertisement(owner_id, "Camera bag", "Bag", Money(300, "IRT"), 5, policy)
     repository.add(first)
     repository.add(second)
     repository.add(inactive)
@@ -122,11 +130,12 @@ def test_repository_filters_active_titles_case_insensitively_and_keeps_newest_fi
 
 
 def test_repository_lists_all_owner_advertisements_including_inactive(session):
-    repository = SQLAlchemyAdvertisementRepository(session)
+    policy = AdvertisementPolicy(5)
+    repository = SQLAlchemyAdvertisementRepository(session, policy)
     owner_id = uuid4()
-    active = Advertisement(owner_id, "Camera", "Lens", Money(100, "IRT"), 3)
-    inactive = Advertisement(owner_id, "Tripod", "Stand", Money(200, "IRT"), 4)
-    other_owner = Advertisement(uuid4(), "Other", "Item", Money(300, "IRT"), 5)
+    active = Advertisement(owner_id, "Camera", "Lens", Money(100, "IRT"), 3, policy)
+    inactive = Advertisement(owner_id, "Tripod", "Stand", Money(200, "IRT"), 4, policy)
+    other_owner = Advertisement(uuid4(), "Other", "Item", Money(300, "IRT"), 5, policy)
     repository.add(active)
     repository.add(inactive)
     repository.add(other_owner)
@@ -135,3 +144,43 @@ def test_repository_lists_all_owner_advertisements_including_inactive(session):
     found = repository.get_by_owner_id(owner_id)
 
     assert {advertisement.id for advertisement in found} == {active.id, inactive.id}
+
+
+def test_repository_rejects_persisted_image_count_above_injected_policy(session):
+    storage_policy = AdvertisementPolicy(3)
+    writer = SQLAlchemyAdvertisementRepository(session, storage_policy)
+    advertisement = Advertisement(
+        uuid4(), "Camera", "Lens kit", Money(1200, "IRT"), 7, storage_policy
+    )
+    for index in range(storage_policy.max_images):
+        advertisement.add_image(f"{index}.png")
+    writer.add(advertisement)
+
+    reader = SQLAlchemyAdvertisementRepository(session, AdvertisementPolicy(2))
+
+    with pytest.raises(ValueError, match="at most 2"):
+        reader.get_by_id(advertisement.id)
+
+
+def test_composition_injects_one_settings_policy_for_creation_and_reconstitution(
+    session, monkeypatch
+):
+    monkeypatch.setattr(
+        "rental_marketplace.composition_root.get_settings",
+        lambda: SimpleNamespace(advertisement_max_images=2),
+    )
+    application = build_application(session)
+    creation_policy = application.create_advertisement.policy
+    repository_policy = application.create_advertisement.advertisement_repository.policy
+
+    assert creation_policy is repository_policy
+    advertisement = application.create_advertisement.execute(
+        uuid4(), "Camera", "Lens kit", Money(1200, "IRT"), 7
+    )
+    advertisement.add_image("one.png")
+    advertisement.add_image("two.png")
+    application.create_advertisement.advertisement_repository.update(advertisement)
+    restored = application.get_advertisement.execute(advertisement.id)
+
+    with pytest.raises(ValueError, match="at most 2"):
+        restored.ensure_image_capacity(1)
