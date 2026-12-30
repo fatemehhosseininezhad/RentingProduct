@@ -6,6 +6,7 @@ from rental_marketplace.identity.application.exceptions import (
     EmailAlreadyRegistered,
     NationalCodeAlreadyRegistered,
     PhoneNumberAlreadyRegistered,
+    IbanAlreadyRegistered,
 )
 from rental_marketplace.identity.application.use_cases.register_user import RegisterUser
 from rental_marketplace.identity.domain.aggregates.user import User
@@ -71,6 +72,8 @@ def register_user(
     except NationalCodeAlreadyRegistered as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
     except EmailAlreadyRegistered as error:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except IbanAlreadyRegistered as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
     except (TypeError, ValueError) as error:
         raise HTTPException(

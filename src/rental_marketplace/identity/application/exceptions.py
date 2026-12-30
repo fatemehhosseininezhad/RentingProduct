@@ -9,6 +9,8 @@ class NationalCodeAlreadyRegistered(ValueError):
 class EmailAlreadyRegistered(ValueError):
     pass
 
+class IbanAlreadyRegistered(ValueError):
+    pass
 
 class InvalidCredentials(ValueError):
     pass

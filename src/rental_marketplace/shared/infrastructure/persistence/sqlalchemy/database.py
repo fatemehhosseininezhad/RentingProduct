@@ -24,8 +24,8 @@ def configure_sqlite_transactions(target_engine) -> None:
         dbapi_connection.isolation_level = None
 
     @event.listens_for(target_engine, "begin")
-    def begin_immediate(connection):
-        connection.exec_driver_sql("BEGIN IMMEDIATE")
+    def begin_transaction(connection):
+        connection.exec_driver_sql("BEGIN")
 
 
 configure_sqlite_transactions(engine)

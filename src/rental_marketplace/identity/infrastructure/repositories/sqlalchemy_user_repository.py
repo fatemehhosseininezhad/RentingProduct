@@ -8,6 +8,7 @@ from rental_marketplace.identity.application.exceptions import (
     EmailAlreadyRegistered,
     NationalCodeAlreadyRegistered,
     PhoneNumberAlreadyRegistered,
+    IbanAlreadyRegistered,
 )
 from rental_marketplace.identity.application.dto.user_credentials import UserCredentials
 from rental_marketplace.identity.application.ports.user_repository import UserRepository
@@ -37,6 +38,8 @@ class SQLAlchemyUserRepository(UserRepository):
                 raise NationalCodeAlreadyRegistered("National code is already registered.") from error
             if self.exists_by_email(user.email):
                 raise EmailAlreadyRegistered("Email is already registered.") from error
+            if self.exists_by_iban(user.iban):
+                raise IbanAlreadyRegistered("IBAN is already registered.") from error
             raise
         except Exception:
             self.session.rollback()

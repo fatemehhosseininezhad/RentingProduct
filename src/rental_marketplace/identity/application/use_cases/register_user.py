@@ -3,6 +3,7 @@ from rental_marketplace.identity.application.exceptions import (
     EmailAlreadyRegistered,
     NationalCodeAlreadyRegistered,
     PhoneNumberAlreadyRegistered,
+    IbanAlreadyRegistered
 )
 from rental_marketplace.identity.application.ports.password_hasher import PasswordHasher
 from rental_marketplace.identity.domain.aggregates.user import User
@@ -38,6 +39,10 @@ class RegisterUser:
 
         if self.user_repository.exists_by_email(email):
             raise EmailAlreadyRegistered("Email is already registered.")
+
+        if self.user_repository.exists_by_iban(iban):
+            raise IbanAlreadyRegistered("IBAN is already registered.")
+
 
         user = User(
             first_name=first_name,

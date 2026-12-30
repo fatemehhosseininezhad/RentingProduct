@@ -21,6 +21,6 @@ class UserModel(Base):
     city: Mapped[str] = mapped_column(String(100), nullable=False)
     street: Mapped[str] = mapped_column(String(255), nullable=False)
     postal_code: Mapped[str] = mapped_column(String(20), nullable=False)
-    iban: Mapped[str] = mapped_column(String(26), nullable=False)
+    iban: Mapped[str] = mapped_column(String(26) ,nullable=False,unique=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
