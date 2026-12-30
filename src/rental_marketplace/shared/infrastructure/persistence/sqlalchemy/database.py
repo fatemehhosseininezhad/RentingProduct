@@ -25,11 +25,13 @@ def configure_sqlite_transactions(target_engine) -> None:
 
     @event.listens_for(target_engine, "begin")
     def begin_transaction(connection):
-        begin_mode = connection.get_excution_options().get( "sqlite_begin_mode", "Deferred")
+        begin_mode = connection.get_execution_options().get(
+            "sqlite_begin_mode", "DEFERRED"
+        )
         if begin_mode == "IMMEDIATE":
-            connection.execute("BEGIN IMMEDIATE")
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
         else:
-            connection.execute("BEGIN")
+            connection.exec_driver_sql("BEGIN")
 
 
 
