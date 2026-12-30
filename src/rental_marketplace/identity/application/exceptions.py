@@ -1,10 +1,8 @@
 class PhoneNumberAlreadyRegistered(ValueError):
     pass
 
-
 class NationalCodeAlreadyRegistered(ValueError):
     pass
-
 
 class EmailAlreadyRegistered(ValueError):
     pass
@@ -14,7 +12,6 @@ class IbanAlreadyRegistered(ValueError):
 
 class InvalidCredentials(ValueError):
     pass
-
 
 class InvalidAccessToken(ValueError):
     pass

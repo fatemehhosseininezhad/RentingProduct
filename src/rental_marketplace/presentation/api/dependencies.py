@@ -57,6 +57,9 @@ def get_application() -> Iterator[Application]:
     with application_scope() as application:
         yield application
 
+def get_rental_application() -> Iterator[Application]:
+    with application_scope(sqlite_begin_mode="IMMEDIATE") as application:
+        yield application
 
 def get_register_user(
     application: Annotated[Application, Depends(get_application)],
@@ -119,7 +122,7 @@ def get_set_advertisement_availability(
 
 
 def get_request_rental(
-    application: Annotated[Application, Depends(get_application)],
+    application: Annotated[Application, Depends(get_rental_application)],
 ) -> RequestRental:
     return application.request_rental
 

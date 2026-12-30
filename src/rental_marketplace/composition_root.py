@@ -193,19 +193,32 @@ def _get_local_file_storage() -> LocalFileStorage:
 
 
 @contextmanager
-def application_scope(bank_transfer: BankTransfer | None = None) -> Iterator[Application]:
+def application_scope(
+    bank_transfer: BankTransfer | None = None,
+    sqlite_begin_mode: str = "DEFERRED",
+) -> Iterator[Application]:
     session = create_session()
     application = None
+
     try:
+        session.connection(
+            execution_options={
+                "sqlite_begin_mode": sqlite_begin_mode
+            }
+        )
+
         application = build_application(session, bank_transfer)
         yield application
         session.commit()
+
     except Exception:
         session.rollback()
         if application is not None:
             application.file_storage.rollback()
         raise
+
     else:
         application.file_storage.commit()
+
     finally:
         session.close()
