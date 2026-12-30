@@ -15,6 +15,7 @@ from rental_marketplace.identity.application.ports.user_repository import UserRe
 from rental_marketplace.identity.domain.aggregates.user import User
 from rental_marketplace.identity.infrastructure.persistence.sqlalchemy.mappers import UserMapper
 from rental_marketplace.identity.infrastructure.persistence.sqlalchemy.models import UserModel
+from rental_marketplace.shared.domain.value_objects.iban import IBAN
 from rental_marketplace.shared.domain.value_objects.national_code import NationalCode
 from rental_marketplace.shared.domain.value_objects.email import Email
 from rental_marketplace.shared.domain.value_objects.phone_number import PhoneNumber
@@ -59,6 +60,12 @@ class SQLAlchemyUserRepository(UserRepository):
 
     def exists_by_email(self, email: Email) -> bool:
         statement = select(UserModel.id).where(UserModel.email == email.value)
+        return self.session.execute(statement).scalar_one_or_none() is not None
+
+    def exists_by_iban(self, iban: IBAN) -> bool:
+        statement = select(UserModel.id).where(
+            UserModel.iban == iban.value
+        )
         return self.session.execute(statement).scalar_one_or_none() is not None
 
     def get_credentials_by_email(self, email: Email) -> UserCredentials | None:
