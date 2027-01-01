@@ -12,7 +12,7 @@ from rental_marketplace.presentation.api.dependencies import (
     get_mark_delivery_failed,
     get_request_return as get_request_return_use_case,
     get_request_rental,
-    get_user_rentals,
+    get_user_rentals, get_current_user_for_rental,
 )
 from rental_marketplace.presentation.api.schemas.rental import RentalRequest, RentalResponse
 from rental_marketplace.rental.application.dto.request_rental_dto import RequestRentalDTO
@@ -38,7 +38,7 @@ router = APIRouter(prefix="/api/v1/rentals", tags=["rentals"])
 @router.post("", response_model=RentalResponse, status_code=status.HTTP_201_CREATED)
 def request_rental(
     payload: RentalRequest,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_user_for_rental)],
     use_case: Annotated[RequestRental, Depends(get_request_rental)],
 ) -> RentalResponse:
     try:

@@ -64,6 +64,41 @@ def get_rental_application() -> Iterator[Application]:
     with application_scope(sqlite_begin_mode="IMMEDIATE") as application:
         yield application
 
+def get_authenticate_user_for_rental(
+    application: Annotated[
+        Application,
+        Depends(get_rental_application),
+    ],
+) -> AuthenticateUser:
+    return application.authenticate_user
+
+
+def get_current_user_for_rental(
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Depends(bearer_scheme),
+    ],
+    use_case: Annotated[
+        AuthenticateUser,
+        Depends(get_authenticate_user_for_rental),
+    ],
+) -> User:
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    try:
+        return use_case.execute(credentials.credentials)
+    except InvalidAccessToken as error:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired access token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from error
+
 def get_register_user(
     application: Annotated[Application, Depends(get_application)],
 ) -> RegisterUser:
