@@ -99,8 +99,8 @@ class Payout:
         self._attempt_count += 1
 
     def mark_as_completed(self, transaction_id: str) -> None:
-        if self._status != PayoutStatus.PROCESSING:
-            raise ValueError("Only processing payouts can be completed.")
+        if self._status not in (PayoutStatus.PROCESSING, PayoutStatus.UNKNOWN):
+            raise ValueError("Only processing or unknown payouts can be completed.")
 
         if not isinstance(transaction_id, str) or not transaction_id.strip():
             raise ValueError("Transaction ID cannot be empty.")
@@ -110,7 +110,12 @@ class Payout:
         self._completed_at = datetime.now(timezone.utc)
 
     def mark_as_failed(self) -> None:
-        if self._status != PayoutStatus.PROCESSING:
-            raise ValueError("Only processing payouts can be marked as failed.")
+        if self._status not in (PayoutStatus.PROCESSING, PayoutStatus.UNKNOWN):
+            raise ValueError("Only processing or unknown payouts can be marked as failed.")
 
         self._status = PayoutStatus.FAILED
+
+    def mark_unknown(self) -> None:
+        if self._status is not PayoutStatus.PROCESSING:
+            raise ValueError("Only processing payouts can become unknown.")
+        self._status = PayoutStatus.UNKNOWN

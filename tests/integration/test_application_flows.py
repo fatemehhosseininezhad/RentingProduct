@@ -7,9 +7,11 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from rental_marketplace.composition_root import build_application
-from rental_marketplace.payout.domain.enums.payout_purpose import PayoutPurpose
 from rental_marketplace.payout.domain.enums.payout_status import PayoutStatus
+from rental_marketplace.payout.domain.enums.payout_purpose import PayoutPurpose
 from rental_marketplace.payout.infrastructure.repositories.sqlalchemy_payout_repository import SQLAlchemyPayoutRepository
+from rental_marketplace.refund.infrastructure.repositories.sqlalchemy_refund_repository import SQLAlchemyRefundRepository
+from rental_marketplace.payment.infrastructure.repositories.sqlalchemy_payment_repository import SQLAlchemyPaymentRepository
 from rental_marketplace.rental.application.dto.request_rental_dto import RequestRentalDTO
 from rental_marketplace.rental.domain.enums.rental_status import RentalStatus
 from rental_marketplace.rental.infrastructure.repositories.sqlalchemy_rental_repository import SQLAlchemyRentalRepository
@@ -23,7 +25,23 @@ from rental_marketplace.shared.domain.value_objects.phone_number import PhoneNum
 from rental_marketplace.shared.domain.value_objects.rental_period import RentalPeriod
 from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.base import Base
 from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.database import configure_sqlite_transactions
-from rental_marketplace.shared.integration_events.payment_succeeded import PaymentSucceeded
+from rental_marketplace.payment.application.dto.gateway_result import GatewayResultStatus
+from rental_marketplace.payment.domain.enums.payment_status import PaymentStatus
+
+
+def pay(application, rental, renter):
+    initiation = application.initiate_payment.execute(rental.id, renter.id)
+    payment = initiation.payment
+    application.payment_gateway.set_result(
+        payment.gateway_authority,
+        GatewayResultStatus.SUCCEEDED,
+        payment.amount.amount,
+        f"transaction-{payment.id}",
+    )
+    verified = application.verify_payment.execute(payment.gateway_authority)
+    application.outbox_processor.process_pending()
+    application.outbox_processor.repository.session.commit()
+    return verified
 
 
 @pytest.fixture
@@ -43,6 +61,9 @@ def session():
 
 
 def register(application, first_name, phone, national_code):
+    seed = int("".join(character for character in phone if character.isdigit()))
+    account = f"{seed:022d}"
+    check_digits = 98 - int(account + "182700") % 97
     return application.register_user.execute(
         first_name,
         "Tester",
@@ -50,7 +71,7 @@ def register(application, first_name, phone, national_code):
         PhoneNumber(phone),
         NationalCode(national_code),
         Address("Iran", "Tehran", "Street", "1234567890"),
-        IBAN("IR840629600000001003242000"),
+        IBAN(f"IR{check_digits:02d}{account}"),
         "integration-test-password",
     )
 
@@ -76,26 +97,23 @@ def test_composition_wires_payment_receipt_and_owner_settlement(session):
     application = build_application(session)
     owner = register(application, "Owner", "09123456789", "1234567891")
     _, renter, rental = request_rental(application, owner)
-    payment = application.create_payment.execute(rental.id, renter.id)
-
-    application.confirm_payment.execute(payment.id, "gateway-1")
+    payment = pay(application, rental, renter)
 
     assert SQLAlchemyRentalRepository(session).get_by_id(rental.id).status is RentalStatus.CONFIRMED
     payouts = SQLAlchemyPayoutRepository(session)
     assert payouts.get_by_rental_and_purpose(rental.id, PayoutPurpose.OWNER_SETTLEMENT) is None
 
     application.confirm_receipt.execute(rental.id, renter.id)
+    application.request_return.execute(rental.id, renter.id)
+    application.confirm_return.execute(rental.id, owner.id)
+    application.outbox_processor.process_pending()
+    session.commit()
     payout = payouts.get_by_rental_and_purpose(rental.id, PayoutPurpose.OWNER_SETTLEMENT)
 
     assert payout is not None
     assert payout.recipient_id == owner.id
     assert payout.recipient_iban == owner.iban
     assert payout.amount == payment.amount
-
-    application.event_bus.publish(
-        PaymentSucceeded(payment.id, rental.id, renter.id, payment.amount)
-    )
-    assert payouts.get_by_rental_and_purpose(rental.id, PayoutPurpose.OWNER_SETTLEMENT).id == payout.id
 
     session.commit()
     processed = application.process_payout.execute(payout.id)
@@ -108,38 +126,87 @@ def test_late_payment_creates_idempotent_renter_refund(session):
     application = build_application(session)
     owner = register(application, "Owner", "09123456789", "1234567891")
     _, renter, rental = request_rental(application, owner)
-    payment = application.create_payment.execute(rental.id, renter.id)
+    initiation = application.initiate_payment.execute(rental.id, renter.id)
+    payment = initiation.payment
     rental_model = session.get(RentalModel, rental.id)
     rental_model.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
     session.flush()
 
-    application.confirm_payment.execute(payment.id, "gateway-late")
+    application.payment_gateway.set_result(
+        payment.gateway_authority, GatewayResultStatus.SUCCEEDED,
+        payment.amount.amount, f"transaction-{payment.id}",
+    )
+    application.verify_payment.execute(payment.gateway_authority)
+    application.outbox_processor.process_pending()
+    session.commit()
 
     assert SQLAlchemyRentalRepository(session).get_by_id(rental.id).status is RentalStatus.EXPIRED
-    payouts = SQLAlchemyPayoutRepository(session)
-    refund = payouts.get_by_rental_and_purpose(rental.id, PayoutPurpose.RENTER_REFUND)
+    refund = SQLAlchemyRefundRepository(session).get_by_payment_id(payment.id)
     assert refund is not None
-    assert refund.recipient_id == renter.id
+    assert SQLAlchemyPaymentRepository(session).get_by_id(refund.payment_id).payer_id == renter.id
     assert refund.amount == payment.amount
 
-    application.event_bus.publish(
-        PaymentSucceeded(payment.id, rental.id, renter.id, payment.amount)
-    )
-    assert payouts.get_by_rental_and_purpose(rental.id, PayoutPurpose.RENTER_REFUND).id == refund.id
+    application.verify_payment.execute(payment.gateway_authority)
+    application.outbox_processor.process_pending()
+    session.commit()
+    assert SQLAlchemyRefundRepository(session).get_by_payment_id(payment.id).id == refund.id
 
 
 def test_delivery_failure_creates_renter_refund(session):
     application = build_application(session)
     owner = register(application, "Owner", "09123456789", "1234567891")
     _, renter, rental = request_rental(application, owner)
-    payment = application.create_payment.execute(rental.id, renter.id)
-    application.confirm_payment.execute(payment.id, "gateway-1")
+    payment = pay(application, rental, renter)
 
     application.mark_delivery_failed.execute(rental.id, renter.id)
+    application.outbox_processor.process_pending()
+    session.commit()
 
-    refund = SQLAlchemyPayoutRepository(session).get_by_rental_and_purpose(
-        rental.id, PayoutPurpose.RENTER_REFUND
-    )
+    refund = SQLAlchemyRefundRepository(session).get_by_payment_id(payment.id)
     assert refund is not None
-    assert refund.recipient_id == renter.id
+    assert SQLAlchemyPaymentRepository(session).get_by_id(refund.payment_id).payer_id == renter.id
     assert refund.amount == payment.amount
+
+
+def test_unknown_payment_request_is_reconciled_and_verified_before_rental_confirmation(session):
+    application = build_application(session)
+    owner = register(application, "Owner", "09123456789", "1234567891")
+    _, renter, rental = request_rental(application, owner)
+    application.payment_gateway.request_timeout = True
+    initiation = application.initiate_payment.execute(rental.id, renter.id)
+    payment = initiation.payment
+    application.payment_gateway.request_timeout = False
+
+    assert payment.status is PaymentStatus.UNKNOWN
+    application.reconcile_payments.execute()
+    session.expire_all()
+    payment = application.get_payment.execute(payment.id, renter.id)
+    assert payment.status is PaymentStatus.PROCESSING
+    assert SQLAlchemyRentalRepository(session).get_by_id(rental.id).status is RentalStatus.PENDING_PAYMENT
+
+    application.payment_gateway.set_result(
+        payment.gateway_authority, GatewayResultStatus.SUCCEEDED,
+        payment.amount.amount, f"transaction-{payment.id}",
+    )
+    application.verify_payment.execute(payment.gateway_authority)
+    application.verify_payment.execute(payment.gateway_authority)
+    application.outbox_processor.process_pending()
+    session.commit()
+
+    assert SQLAlchemyRentalRepository(session).get_by_id(rental.id).status is RentalStatus.CONFIRMED
+
+
+def test_failed_payment_verification_does_not_confirm_rental(session):
+    application = build_application(session)
+    owner = register(application, "Owner", "09123456789", "1234567891")
+    _, renter, rental = request_rental(application, owner)
+    initiation = application.initiate_payment.execute(rental.id, renter.id)
+    payment = initiation.payment
+    application.payment_gateway.set_result(
+        payment.gateway_authority, GatewayResultStatus.FAILED, payment.amount.amount
+    )
+
+    result = application.verify_payment.execute(payment.gateway_authority)
+
+    assert result.status is PaymentStatus.FAILED
+    assert SQLAlchemyRentalRepository(session).get_by_id(rental.id).status is RentalStatus.PENDING_PAYMENT

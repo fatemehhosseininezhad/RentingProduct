@@ -5,6 +5,7 @@ from rental_marketplace.rental.application.ports.event_publisher import EventPub
 from rental_marketplace.rental.application.ports.rental_repository import RentalRepository
 from rental_marketplace.rental.domain.aggregates.rental import Rental
 from rental_marketplace.shared.integration_events.rental_delivery_failed import RentalDeliveryFailed
+from rental_marketplace.shared.integration_events.rental_completed import RentalCompleted
 
 
 class ConfirmReturn:
@@ -28,6 +29,9 @@ class ConfirmReturn:
         now = now or datetime.now(timezone.utc)
         rental.confirm_return(now)
         self.repository.update(rental)
+        self.event_publisher.publish(
+            RentalCompleted(rental.id, rental.owner_id, rental.total_price)
+        )
         if now.date() > rental.period.end_date:
             for affected in self.repository.find_confirmed_overlapping(
                 rental.advertisement_id,

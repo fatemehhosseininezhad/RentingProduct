@@ -10,8 +10,9 @@ from sqlalchemy.pool import StaticPool
 
 from rental_marketplace.advertisement.infrastructure.file_storage.local_file_storage import LocalFileStorage
 from rental_marketplace.composition_root import build_application
+from rental_marketplace.payment.application.dto.gateway_result import GatewayResultStatus
 from rental_marketplace.identity.domain.aggregates.user import User
-from rental_marketplace.presentation.api.dependencies import get_application
+from rental_marketplace.presentation.api.dependencies import get_application, get_rental_application
 from rental_marketplace.presentation.api.main import app
 from rental_marketplace.shared.domain.value_objects.address import Address
 from rental_marketplace.shared.domain.value_objects.email import Email
@@ -36,6 +37,8 @@ def api(monkeypatch, tmp_path):
         try:
             yield application
             session.commit()
+            application.outbox_processor.process_pending()
+            session.commit()
         except Exception:
             session.rollback()
             application.file_storage.rollback()
@@ -47,6 +50,7 @@ def api(monkeypatch, tmp_path):
         "rental_marketplace.presentation.api.main.initialize_database", lambda: None
     )
     app.dependency_overrides[get_application] = override_application
+    app.dependency_overrides[get_rental_application] = override_application
     with TestClient(app, raise_server_exceptions=False) as client:
         yield client, application
     app.dependency_overrides.clear()
@@ -64,6 +68,8 @@ def national_code(seed: int) -> str:
 
 def create_user(application, seed: int) -> User:
     digits = f"{seed:09d}"
+    account = f"{seed:022d}"
+    check_digits = 98 - int(account + "182700") % 97
     return application.register_user.execute(
         first_name="API",
         last_name="User",
@@ -71,7 +77,7 @@ def create_user(application, seed: int) -> User:
         phone_number=PhoneNumber(f"09{digits}"),
         national_code=NationalCode(national_code(seed)),
         address=Address("Iran", "Tehran", "Test Street", "1234567890"),
-        iban=IBAN("IR840629600000001003242000"),
+        iban=IBAN(f"IR{check_digits:02d}{account}"),
         password="valid-test-password",
     )
 
@@ -284,7 +290,14 @@ def test_payment_creation_duplicate_access_and_receipt_return_payout_flow(api):
     ).status_code == 403
     assert len(client.get("/api/v1/payments/me", headers=renter_headers).json()) == 1
 
-    application.confirm_payment.execute(UUID(payment["id"]), "gateway-reference")
+    application.payment_gateway.set_result(
+        payment["gateway_authority"], GatewayResultStatus.SUCCEEDED,
+        payment["amount"], f"transaction-{payment['id']}",
+    )
+    application.verify_payment.execute(payment["gateway_authority"])
+    application.outbox_processor.process_pending()
+    session = application.outbox_processor.repository.session
+    session.commit()
     activated = client.post(
         f"/api/v1/rentals/{rental['id']}/confirm-receipt", headers=renter_headers
     )
@@ -327,17 +340,23 @@ def test_delivery_failure_creates_renter_refund_and_actions_enforce_roles(api):
         "/api/v1/payments", headers=renter_headers,
         json={"rental_id": rental["id"]},
     ).json()
-    application.confirm_payment.execute(UUID(payment["id"]), "gateway-reference")
+    application.payment_gateway.set_result(
+        payment["gateway_authority"], GatewayResultStatus.SUCCEEDED,
+        payment["amount"], f"transaction-{payment['id']}",
+    )
+    application.verify_payment.execute(payment["gateway_authority"])
+    application.outbox_processor.process_pending()
+    application.outbox_processor.repository.session.commit()
 
     failed = client.post(
         f"/api/v1/rentals/{rental['id']}/delivery-failed", headers=renter_headers
     )
     assert failed.status_code == 200, failed.text
     assert failed.json()["status"] == "DELIVERY_FAILED"
-    refunds = client.get("/api/v1/payouts/me", headers=renter_headers)
+    refunds = client.get("/api/v1/refunds/me", headers=renter_headers)
     assert refunds.status_code == 200
     assert len(refunds.json()) == 1
-    assert refunds.json()[0]["purpose"] == "renter_refund"
+    assert refunds.json()[0]["payment_id"] == payment["id"]
 
 
 def test_rental_lifecycle_rejects_invalid_transition(api):

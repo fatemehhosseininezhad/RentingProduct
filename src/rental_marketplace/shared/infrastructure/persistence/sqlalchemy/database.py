@@ -45,8 +45,10 @@ def initialize_database() -> None:
         "rental_marketplace.advertisement.infrastructure.persistence.sqlalchemy.models",
         "rental_marketplace.identity.infrastructure.persistence.sqlalchemy.models",
         "rental_marketplace.payment.infrastructure.persistence.sqlalchemy.models",
+        "rental_marketplace.refund.infrastructure.persistence.sqlalchemy.models",
         "rental_marketplace.payout.infrastructure.persistence.sqlalchemy.models",
         "rental_marketplace.rental.infrastructure.persistence.sqlalchemy.models",
+        "rental_marketplace.shared.infrastructure.persistence.sqlalchemy.outbox_model",
     ):
         import_module(module_name)
 

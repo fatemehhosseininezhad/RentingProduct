@@ -88,14 +88,15 @@ def test_only_renter_can_pay():
 
 
 @pytest.mark.parametrize("status,message", [
-    (PaymentStatus.PAID, "already been paid"),
+    (PaymentStatus.SUCCEEDED, "already been paid"),
     (PaymentStatus.PENDING, "pending payment already exists"),
 ])
 def test_create_payment_rejects_paid_or_pending_duplicate(status, message):
     rental = make_rental()
     existing = Payment(rental.id, rental.renter_id, rental.total_price)
-    if status is PaymentStatus.PAID:
-        existing.mark_as_paid("tx")
+    if status is PaymentStatus.SUCCEEDED:
+        existing.mark_processing("fake", "authority")
+        existing.mark_succeeded("tx")
     use_case, _, repository = make_use_case(rental, existing)
 
     with pytest.raises(ValueError, match=message):
@@ -106,7 +107,7 @@ def test_create_payment_rejects_paid_or_pending_duplicate(status, message):
 def test_failed_payment_allows_retry():
     rental = make_rental()
     existing = Payment(rental.id, rental.renter_id, rental.total_price)
-    existing.mark_as_failed()
+    existing.mark_failed()
     use_case, _, repository = make_use_case(rental, existing)
 
     payment = use_case.execute(rental.id, rental.renter_id)

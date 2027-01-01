@@ -23,6 +23,10 @@ class SQLAlchemyReservationLockRepository(ReservationLockRepository):
 
     def try_acquire(self, lock: ReservationLock) -> bool:
         try:
+            if self.session.get_bind().dialect.name == "sqlite" and not self.session.in_transaction():
+                self.session.connection(
+                    execution_options={"sqlite_begin_mode": "IMMEDIATE"}
+                )
             now = datetime.now(timezone.utc)
             statement = select(ReservationLockModel.id).where(
                 ReservationLockModel.advertisement_id == lock.advertisement_id,

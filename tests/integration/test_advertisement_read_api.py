@@ -64,6 +64,9 @@ def create_advertisement(application, title="Camera"):
 
 
 def authenticate(client, email, phone, national_code):
+    seed = int("".join(character for character in phone if character.isdigit())[-8:])
+    account = f"{seed:022d}"
+    check_digits = 98 - int(account + "182700") % 97
     registration = client.post(
         "/api/v1/users",
         json={
@@ -79,7 +82,7 @@ def authenticate(client, email, phone, national_code):
                 "street": "Street",
                 "postal_code": "1234567890",
             },
-            "iban": "IR840629600000001003242000",
+            "iban": f"IR{check_digits:02d}{account}",
         },
     )
     assert registration.status_code == 201

@@ -102,7 +102,8 @@ def test_update_payment_status(repository):
 
     repository.add(payment)
 
-    payment.mark_as_paid("transaction-123")
+    payment.mark_processing("fake", "authority-123")
+    payment.mark_succeeded("transaction-123")
 
     repository.update(payment)
 

@@ -16,6 +16,12 @@ class Settings(BaseSettings):
     rental_payment_hold_minutes: PositiveInt = 10
     reservation_lock_duration_minutes: PositiveInt = 10
     advertisement_image_storage_path: Path = Path("./advertisement_images")
+    app_environment: str = "development"
+    payment_gateway: str = "fake"
+    zarinpal_merchant_id: str | None = None
+    zarinpal_sandbox: bool = True
+    payment_callback_url: str = "http://localhost:8000/api/v1/payments/callback"
+    payment_timeout: PositiveInt = 10
 
 
 @lru_cache(maxsize=1)

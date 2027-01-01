@@ -57,10 +57,10 @@ class CreatePayment:
         )
 
         if existing_payment is not None:
-            if existing_payment.status == PaymentStatus.PAID:
+            if existing_payment.status == PaymentStatus.SUCCEEDED:
                 raise PaymentAlreadyExists("This rental has already been paid.")
 
-            if existing_payment.status == PaymentStatus.PENDING:
+            if existing_payment.status != PaymentStatus.FAILED:
                 raise PaymentAlreadyExists("A pending payment already exists.")
 
 

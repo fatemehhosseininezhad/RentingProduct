@@ -11,6 +11,9 @@ from rental_marketplace.presentation.api.routers.users import router as users_ro
 from rental_marketplace.presentation.api.routers.rentals import router as rentals_router
 from rental_marketplace.presentation.api.routers.payments import router as payments_router
 from rental_marketplace.presentation.api.routers.payouts import router as payouts_router
+from rental_marketplace.presentation.api.routers.refunds import router as refunds_router
+from rental_marketplace.config.settings import get_settings
+from rental_marketplace.presentation.api.routers.demo import router as demo_router
 from rental_marketplace.shared.infrastructure.persistence.sqlalchemy.database import (
     initialize_database,
 )
@@ -29,6 +32,9 @@ app.include_router(auth_router)
 app.include_router(rentals_router)
 app.include_router(payments_router)
 app.include_router(payouts_router)
+app.include_router(refunds_router)
+if get_settings().app_environment.lower() in {"development", "demo"}:
+    app.include_router(demo_router)
 
 
 @app.exception_handler(Exception)

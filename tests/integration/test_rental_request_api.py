@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from rental_marketplace.composition_root import build_application
-from rental_marketplace.presentation.api.dependencies import get_application
+from rental_marketplace.presentation.api.dependencies import get_application, get_rental_application
 from rental_marketplace.presentation.api.main import app
 from rental_marketplace.shared.domain.value_objects.address import Address
 from rental_marketplace.shared.domain.value_objects.email import Email
@@ -43,6 +43,7 @@ def rental_api(monkeypatch):
         "rental_marketplace.presentation.api.main.initialize_database", lambda: None
     )
     app.dependency_overrides[get_application] = override_application
+    app.dependency_overrides[get_rental_application] = override_application
     with TestClient(app, raise_server_exceptions=False) as client:
         yield client, application
     app.dependency_overrides.clear()

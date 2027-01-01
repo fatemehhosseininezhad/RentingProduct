@@ -6,3 +6,4 @@ class PayoutStatus(Enum):
     PROCESSING = "processing"
     COMPLETED = "completed"
     FAILED = "failed"
+    UNKNOWN = "unknown"

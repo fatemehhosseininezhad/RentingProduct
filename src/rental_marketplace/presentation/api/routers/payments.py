@@ -12,14 +12,19 @@ from rental_marketplace.payment.application.exceptions import (
     RentalNotFound,
     RentalNotPayable,
 )
-from rental_marketplace.payment.application.use_cases.create_payment import CreatePayment
+from rental_marketplace.payment.application.use_cases.initiate_payment import InitiatePayment
 from rental_marketplace.payment.application.use_cases.get_payment import GetPayment
 from rental_marketplace.payment.application.use_cases.get_user_payments import GetUserPayments
+from rental_marketplace.payment.application.use_cases.verify_payment import (
+    PaymentVerificationMismatch,
+    VerifyPayment,
+)
 from rental_marketplace.presentation.api.dependencies import (
     get_create_payment,
     get_current_user,
     get_payment,
     get_user_payments,
+    get_verify_payment,
 )
 from rental_marketplace.presentation.api.schemas.payment import (
     PaymentCreateRequest,
@@ -33,10 +38,10 @@ router = APIRouter(prefix="/api/v1/payments", tags=["payments"])
 def create_payment(
     payload: PaymentCreateRequest,
     current_user: Annotated[User, Depends(get_current_user)],
-    use_case: Annotated[CreatePayment, Depends(get_create_payment)],
+    use_case: Annotated[InitiatePayment, Depends(get_create_payment)],
 ) -> PaymentResponse:
     try:
-        payment = use_case.execute(payload.rental_id, current_user.id)
+        initiation = use_case.execute(payload.rental_id, current_user.id)
     except RentalNotFound as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     except PaymentNotAuthorized as error:
@@ -45,6 +50,25 @@ def create_payment(
         raise HTTPException(status_code=409, detail=str(error)) from error
     except TypeError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+    return PaymentResponse.from_payment(initiation.payment, initiation.redirect_url)
+
+
+@router.get("/callback", response_model=PaymentResponse)
+def payment_callback(
+    use_case: Annotated[VerifyPayment, Depends(get_verify_payment)],
+    authority: str | None = Query(default=None),
+    zarinpal_authority: str | None = Query(default=None, alias="Authority"),
+    status_value: str | None = Query(default=None, alias="Status"),
+) -> PaymentResponse:
+    authority = authority or zarinpal_authority
+    if not authority:
+        raise HTTPException(status_code=422, detail="Payment authority is required.")
+    try:
+        payment = use_case.execute(authority)
+    except PaymentNotFound as error:
+        raise HTTPException(status_code=404, detail="Payment not found.") from error
+    except PaymentVerificationMismatch as error:
+        raise HTTPException(status_code=409, detail="Gateway verification did not match payment.") from error
     return PaymentResponse.from_payment(payment)
 
 

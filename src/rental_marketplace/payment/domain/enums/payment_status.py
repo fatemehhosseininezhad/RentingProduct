@@ -3,5 +3,7 @@ from enum import Enum
 
 class PaymentStatus(Enum):
     PENDING = "pending"
-    PAID = "paid"
+    PROCESSING = "processing"
+    SUCCEEDED = "succeeded"
     FAILED = "failed"
+    UNKNOWN = "unknown"

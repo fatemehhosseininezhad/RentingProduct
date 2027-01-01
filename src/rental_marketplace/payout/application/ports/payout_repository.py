@@ -29,3 +29,9 @@ class PayoutRepository(Protocol):
 
     def claim_for_processing(self, payout_id: UUID) -> Payout | None:
         ...
+
+    def get_unknown(self, limit: int = 100) -> list[Payout]:
+        ...
+
+    def commit(self) -> None:
+        ...

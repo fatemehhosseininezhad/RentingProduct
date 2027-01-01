@@ -23,11 +23,16 @@ class PaymentResponse(BaseModel):
     currency: str
     status: PaymentStatus
     transaction_id: str | None
+    gateway_name: str | None = None
+    gateway_authority: str | None = None
+    redirect_url: str | None = None
     created_at: datetime
     paid_at: datetime | None
 
     @classmethod
-    def from_payment(cls, payment: Payment) -> "PaymentResponse":
+    def from_payment(
+        cls, payment: Payment, redirect_url: str | None = None
+    ) -> "PaymentResponse":
         return cls(
             id=payment.id,
             rental_id=payment.rental_id,
@@ -36,6 +41,9 @@ class PaymentResponse(BaseModel):
             currency=payment.amount.currency,
             status=payment.status,
             transaction_id=payment.transaction_id,
+            gateway_name=payment.gateway_name,
+            gateway_authority=payment.gateway_authority,
+            redirect_url=redirect_url,
             created_at=payment.created_at,
             paid_at=payment.paid_at,
         )

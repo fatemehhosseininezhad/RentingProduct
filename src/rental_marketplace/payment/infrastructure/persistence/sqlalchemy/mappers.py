@@ -16,8 +16,12 @@ class PaymentMapper:
             amount=payment.amount.amount,
             currency=payment.amount.currency,
             status=payment.status.value,
+            gateway_name=payment.gateway_name,
+            gateway_authority=payment.gateway_authority,
+            idempotency_key=payment.idempotency_key,
             transaction_id=payment.transaction_id,
             created_at=payment.created_at,
+            updated_at=payment.updated_at,
             paid_at=payment.paid_at,
         )
 
@@ -34,9 +38,14 @@ class PaymentMapper:
             currency=model.currency,
         )
 
-        payment._status = PaymentStatus(model.status)
+        legacy_status = {"paid": PaymentStatus.SUCCEEDED.value}
+        payment._status = PaymentStatus(legacy_status.get(model.status, model.status))
+        payment._gateway_name = model.gateway_name
+        payment._gateway_authority = model.gateway_authority
+        payment._idempotency_key = model.idempotency_key or str(model.id)
         payment._transaction_id = model.transaction_id
         payment._created_at = restore_utc(model.created_at)
+        payment._updated_at = restore_utc(model.updated_at or model.created_at)
         payment._paid_at = restore_utc(model.paid_at)
 
         return payment

@@ -3,6 +3,8 @@ from uuid import uuid4
 import pytest
 
 from rental_marketplace.payout.application.use_cases.process_payout import ProcessPayout
+from rental_marketplace.payout.application.dto.transfer_result import TransferResult, TransferStatus
+from rental_marketplace.payout.application.use_cases.reconcile_payouts import ReconcilePayouts
 from rental_marketplace.payout.domain.aggregates.payout import Payout
 from rental_marketplace.payout.domain.enums.payout_purpose import PayoutPurpose
 from rental_marketplace.payout.domain.enums.payout_status import PayoutStatus
@@ -30,6 +32,12 @@ class PayoutRepositoryFake:
 
     def update(self, payout):
         self.updates.append(payout.status)
+
+    def commit(self):
+        pass
+
+    def get_unknown(self, limit=100):
+        return [self.payout] if self.payout.status is PayoutStatus.UNKNOWN else []
 
 
 def make_payout():
@@ -66,8 +74,8 @@ def test_process_payout_marks_failure_and_allows_retry():
         def transfer(self, idempotency_key, recipient_iban, amount):
             if self.fail:
                 self.fail = False
-                raise RuntimeError("transfer failed")
-            return "transfer-2"
+                return TransferResult(TransferStatus.FAILED)
+            return TransferResult(TransferStatus.SUCCEEDED, "transfer-2")
 
     bank = FailsOnce()
     process = ProcessPayout(repository, bank)
@@ -93,3 +101,17 @@ def test_in_memory_bank_transfer_is_idempotent():
     second = bank.transfer(payout_id, iban, amount)
 
     assert second == first
+
+
+def test_timed_out_payout_stays_unknown_until_reconciliation():
+    payout = make_payout()
+    repository = PayoutRepositoryFake(payout)
+    bank = InMemoryBankTransfer()
+    bank.timeout = True
+
+    result = ProcessPayout(repository, bank).execute(payout.id)
+
+    assert result.status is PayoutStatus.UNKNOWN
+    bank.timeout = False
+    assert ReconcilePayouts(repository, bank).execute() == 1
+    assert payout.status is PayoutStatus.COMPLETED

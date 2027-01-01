@@ -14,9 +14,12 @@ class PaymentModel(Base):
             "uq_payments_rental_active",
             "rental_id",
             unique=True,
-            sqlite_where=text("status IN ('pending', 'paid')"),
-            postgresql_where=text("status IN ('pending', 'paid')"),
+            sqlite_where=text("status IN ('pending', 'processing', 'succeeded', 'unknown')"),
+            postgresql_where=text("status IN ('pending', 'processing', 'succeeded', 'unknown')"),
         ),
+        Index("uq_payments_idempotency_key", "idempotency_key", unique=True),
+        Index("uq_payments_gateway_authority", "gateway_authority", unique=True),
+        Index("uq_payments_transaction_id", "transaction_id", unique=True),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -50,6 +53,12 @@ class PaymentModel(Base):
         nullable=False,
     )
 
+    gateway_name: Mapped[str | None] = mapped_column(String(50), nullable=True)
+
+    gateway_authority: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
+    idempotency_key: Mapped[str] = mapped_column(String(36), nullable=False)
+
     transaction_id: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
@@ -59,6 +68,8 @@ class PaymentModel(Base):
         DateTime(timezone=True),
         nullable=False,
     )
+
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     paid_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),

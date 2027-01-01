@@ -44,11 +44,14 @@ from rental_marketplace.rental.application.use_cases.confirm_receipt import Conf
 from rental_marketplace.rental.application.use_cases.mark_delivery_failed import MarkDeliveryFailed
 from rental_marketplace.rental.application.use_cases.request_return import RequestReturn
 from rental_marketplace.rental.application.use_cases.confirm_return import ConfirmReturn
-from rental_marketplace.payment.application.use_cases.create_payment import CreatePayment
 from rental_marketplace.payment.application.use_cases.get_payment import GetPayment
 from rental_marketplace.payment.application.use_cases.get_user_payments import GetUserPayments
 from rental_marketplace.payout.application.use_cases.get_payout import GetPayout
 from rental_marketplace.payout.application.use_cases.get_user_payouts import GetUserPayouts
+from rental_marketplace.payment.application.use_cases.initiate_payment import InitiatePayment
+from rental_marketplace.payment.application.use_cases.verify_payment import VerifyPayment
+from rental_marketplace.refund.application.use_cases.get_refund import GetRefund
+from rental_marketplace.refund.application.use_cases.get_user_refunds import GetUserRefunds
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -165,8 +168,8 @@ def get_confirm_return(
 
 def get_create_payment(
     application: Annotated[Application, Depends(get_application)],
-) -> CreatePayment:
-    return application.create_payment
+) -> InitiatePayment:
+    return application.initiate_payment
 
 
 def get_payment(
@@ -191,6 +194,24 @@ def get_user_payouts(
     application: Annotated[Application, Depends(get_application)],
 ) -> GetUserPayouts:
     return application.get_user_payouts
+
+
+def get_verify_payment(
+    application: Annotated[Application, Depends(get_application)],
+) -> VerifyPayment:
+    return application.verify_payment
+
+
+def get_refund(
+    application: Annotated[Application, Depends(get_application)],
+) -> GetRefund:
+    return application.get_refund
+
+
+def get_user_refunds(
+    application: Annotated[Application, Depends(get_application)],
+) -> GetUserRefunds:
+    return application.get_user_refunds
 
 
 def get_login_user(

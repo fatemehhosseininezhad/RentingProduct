@@ -11,23 +11,24 @@ def create_payment():
     return Payment(uuid4(), uuid4(), Money(500, "IRT"))
 
 
-def test_payment_paid_transition():
+def test_payment_success_transition():
     payment = create_payment()
-    payment.mark_as_paid(" tx-1 ")
-    assert payment.status is PaymentStatus.PAID
+    payment.mark_processing("fake", "authority-1")
+    payment.mark_succeeded(" tx-1 ")
+    assert payment.status is PaymentStatus.SUCCEEDED
     assert payment.transaction_id == "tx-1"
     assert payment.paid_at is not None
-    with pytest.raises(ValueError, match="Only pending"):
-        payment.mark_as_paid("tx-2")
+    with pytest.raises(ValueError, match="Only processing or unknown"):
+        create_payment().mark_succeeded("tx-2")
 
 
 def test_payment_failed_transition_and_validation():
     payment = create_payment()
-    payment.mark_as_failed()
+    payment.mark_failed()
     assert payment.status is PaymentStatus.FAILED
-    with pytest.raises(ValueError, match="Only pending"):
-        payment.mark_as_failed()
+    with pytest.raises(ValueError, match="Only processing or unknown"):
+        payment.mark_succeeded("tx")
     with pytest.raises(ValueError, match="cannot be empty"):
-        create_payment().mark_as_paid(" ")
+        create_payment().mark_processing("fake", " ")
     with pytest.raises(TypeError, match="Rental ID"):
         Payment("bad", uuid4(), Money(1, "IRT"))

@@ -31,6 +31,9 @@ class UserRepositoryFake:
     def exists_by_email(self, email):
         return any(user.email == email for user in self.added)
 
+    def exists_by_iban(self, iban):
+        return any(user.iban == iban for user in self.added)
+
 
 class PasswordHasherFake:
     def hash(self, password):

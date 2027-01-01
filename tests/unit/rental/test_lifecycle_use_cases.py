@@ -15,6 +15,7 @@ from rental_marketplace.shared.domain.value_objects.money import Money
 from rental_marketplace.shared.domain.value_objects.rental_period import RentalPeriod
 from rental_marketplace.shared.integration_events.rental_delivery_failed import RentalDeliveryFailed
 from rental_marketplace.shared.integration_events.rental_receipt_confirmed import RentalReceiptConfirmed
+from rental_marketplace.shared.integration_events.rental_completed import RentalCompleted
 
 
 class RentalRepositoryFake:
@@ -123,7 +124,10 @@ def test_late_return_marks_overlapping_future_rental_failed_and_publishes_refund
     ConfirmReturn(repository, publisher).execute(late_rental.id, late_rental.owner_id, now)
 
     assert affected.status is RentalStatus.DELIVERY_FAILED
-    assert publisher.events == [RentalDeliveryFailed(affected.id, affected.renter_id, affected.total_price)]
+    assert publisher.events == [
+        RentalCompleted(late_rental.id, late_rental.owner_id, late_rental.total_price),
+        RentalDeliveryFailed(affected.id, affected.renter_id, affected.total_price),
+    ]
 
 
 def test_expire_rental_loads_and_persists():
